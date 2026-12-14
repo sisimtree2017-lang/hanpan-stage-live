@@ -135,12 +135,12 @@ R.liar = g => {
 let loops = [], runLocal = 0;
 const stopLoops = () => { loops.forEach(clearInterval); loops = []; };
 R.run = g => {
-  if (g.phase === 'intro' || g.phase === 'count') { app.innerHTML = waitCard(g.phase === 'count' ? '준비…' : '100m 달리기', '왼발, 오른발 버튼을 번갈아 빠르게! 같은 발만 누르면 안 가요.') + `<div class="feet" style="opacity:.4;min-height:30vh"><button style="background:var(--sky)">왼발</button><button style="background:var(--sun)">오른발</button></div>`; return; }
+  if (g.phase === 'intro' || g.phase === 'count') { app.innerHTML = waitCard(g.phase === 'count' ? '준비…' : '100m 달리기', '왼발, 오른발 버튼을 번갈아 빠르게! 같은 발만 누르면 안 가요.') + `<div class="feet" style="opacity:.4;min-height:30vh"><button>왼발</button><button>오른발</button></div>`; return; }
   if (g.phase === 'rev' || g.place) { app.innerHTML = g.place ? result(true, 0, `${g.place}등!`, '') : waitCard('경기 종료', `${Math.round(g.prog / g.goal * 100)}m 달렸어요`); return; }
   runLocal = g.prog; let need = 'L', pend = 0;
   app.innerHTML = `<div class="gbar"><span class="gname">${esc(g.name)}</span><span class="pill">달려라!</span>${timerPill()}</div><div class="meter2"><b id="rm">${Math.round(g.prog / g.goal * 100)}</b><span>/ 100m</span></div><div class="prog"><i id="rp" style="width:${g.prog / g.goal * 100}%"></i></div>
-  <div class="feet"><button id="fL" class="need" style="background:var(--sky)">왼발</button><button id="fR" style="background:var(--sun)">오른발</button></div>`;
-  const hit = f => e => { e.preventDefault(); if (f !== need) { buzz(60); return; } buzz(8); need = f === 'L' ? 'R' : 'L'; pend++; runLocal++; $('#fL').classList.toggle('need', need === 'L'); $('#fR').classList.toggle('need', need === 'R'); $('#rp').style.width = Math.min(100, runLocal / g.goal * 100) + '%'; $('#rm').textContent = Math.min(100, Math.round(runLocal / g.goal * 100)); };
+  <div class="feet"><button id="fL" class="need">왼발<small>지금 탭</small></button><button id="fR">오른발<small>대기</small></button></div><p class="note" style="text-align:center;margin:0">빛나는 발을 번갈아 누르면 최고 속도로 달려요</p>`;
+  const hit = f => e => { e.preventDefault(); if (f !== need) { buzz(60); return; } buzz(8); need = f === 'L' ? 'R' : 'L'; pend++; runLocal++; for (const [id, f] of [['#fL', 'L'], ['#fR', 'R']]) { const b = $(id); b.classList.toggle('need', need === f); b.querySelector('small').textContent = need === f ? '지금 탭' : '대기'; } $('#rp').style.width = Math.min(100, runLocal / g.goal * 100) + '%'; $('#rm').textContent = Math.min(100, Math.round(runLocal / g.goal * 100)); };
   $('#fL').addEventListener('pointerdown', hit('L')); $('#fR').addEventListener('pointerdown', hit('R'));
   loops.push(setInterval(() => { if (pend) { sock.emit('step', pend); pend = 0; } }, 120));
 };
@@ -150,7 +150,7 @@ R.tug = g => {
   if (g.phase === 'count') { app.innerHTML = `<div class="card center" style="flex:1;background:${col}"><div class="note" style="color:#fff">우리 편</div><div class="big">${esc(nm[g.side ?? 0])}</div><div class="mid">준비!</div></div>`; return; }
   if (g.phase === 'rev') { app.innerHTML = g.win < 0 ? waitCard('무승부!') : result(g.win === g.side, g.win === g.side ? 300 : 0, '승리!', '패배…'); return; }
   let pend = 0;
-  app.innerHTML = `<div class="gbar"><span class="gname">${esc(g.name)}</span><span class="pill" style="background:${col}">${esc(nm[g.side ?? 0])}</span>${timerPill()}</div><div class="rope2"><span>${esc(nm[0])}</span><div class="track"><i class="mid"></i><i class="knot" id="rk"></i></div><span>${esc(nm[1])}</span></div><p class="tugst" id="tst">팽팽해요!</p><button class="tap" id="tap" style="background:${col}">당겨!</button>`;
+  app.innerHTML = `<div class="gbar"><span class="gname">${esc(g.name)}</span><span class="pill" style="background:${col}">${esc(nm[g.side ?? 0])}</span>${timerPill()}</div><div class="rope2"><span>${esc(nm[0])}</span><div class="track"><i class="mid"></i><i class="knot" id="rk"></i></div><span>${esc(nm[1])}</span></div><p class="tugst" id="tst">팽팽해요!</p><button class="tap holo-bg" id="tap">당겨!<small>연속 탭</small></button>`;
   tugLive(g);
   $('#tap').addEventListener('pointerdown', e => { e.preventDefault(); pend++; buzz(6); });
   loops.push(setInterval(() => { if (pend) { sock.emit('tap', pend); pend = 0; } }, 150));
