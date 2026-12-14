@@ -98,7 +98,7 @@ R.ox = g => {
 R.bal = g => {
   const tot = g.dist ? (g.dist.A + g.dist.B) || 1 : 0, pct = k => g.dist ? `<span class="pct">${Math.round(g.dist[k] / tot * 100)}%</span>` : '';
   app.innerHTML = `<div class="gbar"><span class="gname">${esc(g.name)}</span><span class="pill">${g.i + 1} / ${g.n}</span>${g.phase === 'q' ? timerPill() : ''}</div>
-  <div class="ox2"><button data-v="A" class="pad" style="background:linear-gradient(160deg,#5c2a55,#1c1222);color:#fff;font-size:24px;${g.my?.v === 'A' ? 'box-shadow:0 0 0 3px #f3eee4' : ''}" ${g.phase !== 'q' ? 'disabled' : ''}>${esc(g.A)}${pct('A')}</button><button data-v="B" class="pad" style="background:linear-gradient(200deg,#264684,#111a32);color:#fff;font-size:24px;${g.my?.v === 'B' ? 'box-shadow:0 0 0 3px #f3eee4' : ''}" ${g.phase !== 'q' ? 'disabled' : ''}>${esc(g.B)}${pct('B')}</button></div>
+  <div class="ox2"><button data-v="A" class="pad" style="background:linear-gradient(160deg,#ff4f7b,#b81d5a);color:#fff;font-size:24px;${g.my?.v === 'A' ? 'box-shadow:0 0 0 3px #f3eee4' : ''}" ${g.phase !== 'q' ? 'disabled' : ''}>${esc(g.A)}${pct('A')}</button><button data-v="B" class="pad" style="background:linear-gradient(200deg,#38b6ff,#1d52d6);color:#fff;font-size:24px;${g.my?.v === 'B' ? 'box-shadow:0 0 0 3px #f3eee4' : ''}" ${g.phase !== 'q' ? 'disabled' : ''}>${esc(g.B)}${pct('B')}</button></div>
   <p class="note" style="text-align:center">${g.phase === 'q' ? '마감 전까지 바꿀 수 있어요' : g.my ? `+${g.my.pts || 0}점` : '투표하지 않았어요'}</p>`;
   app.querySelectorAll('[data-v]').forEach(b => b.onclick = () => { buzz(20); sock.emit('ans', b.dataset.v); });
 };
@@ -118,13 +118,13 @@ R.liar = g => {
   if (g.phase === 'setup') { app.innerHTML = waitCard('무대 추첨 중…', '뽑히면 이 화면에 제시어가 떠요'); return; }
   if (g.phase === 'show' || g.phase === 'vote') {
     let top = '';
-    if (g.onStage) top = `<div class="secret" id="sec"><div class="note" style="color:#1b1822">카테고리: ${esc(g.cat)}</div><div class="mid">눌러서 확인 (다른 사람이 못 보게!)</div></div>`;
+    if (g.onStage) top = `<div class="secret" id="sec"><div class="note" style="color:#24104f">카테고리: ${esc(g.cat)}</div><div class="mid">눌러서 확인 (다른 사람이 못 보게!)</div></div>`;
     else top = head(`카테고리: ${esc(g.cat)}`, '객석');
     let vote = '';
     if (g.phase === 'vote') vote = `<div class="card"><div class="mid" style="margin-bottom:10px">라이어는 누구? ${timerPill()}</div><div class="votes">${g.stage.map(p => `<button data-id="${esc(p.id)}" class="${g.myVote === p.id ? 'sel' : ''}">${esc(p.n)}</button>`).join('')}</div></div>`;
     else vote = waitCard(g.onStage ? '무대로 나와 주세요!' : '무대 위 설명을 잘 들어 보세요', g.onStage ? '제시어를 한 마디로 설명하세요. 너무 쉽게 말하면 라이어가 눈치챕니다.' : '투표가 열리면 라이어를 고르세요. 맞히면 +300');
     app.innerHTML = top + vote;
-    const sec = $('#sec'); if (sec) { let shown = false; sec.onclick = () => { shown = !shown; buzz(15); sec.innerHTML = shown ? (g.word ? `<div class="note" style="color:#1b1822">제시어</div><div class="big">${esc(g.word)}</div><div class="note" style="color:#1b1822">다시 누르면 가려져요</div>` : `<div class="big" style="color:var(--hot)">당신은 라이어</div><div class="note" style="color:#1b1822">카테고리: ${esc(g.cat)} · 들키지 마세요</div>`) : `<div class="note" style="color:#1b1822">카테고리: ${esc(g.cat)}</div><div class="mid">눌러서 확인</div>`; }; }
+    const sec = $('#sec'); if (sec) { let shown = false; sec.onclick = () => { shown = !shown; buzz(15); sec.innerHTML = shown ? (g.word ? `<div class="note" style="color:#24104f">제시어</div><div class="big">${esc(g.word)}</div><div class="note" style="color:#24104f">다시 누르면 가려져요</div>` : `<div class="big" style="color:var(--hot)">당신은 라이어</div><div class="note" style="color:#24104f">카테고리: ${esc(g.cat)} · 들키지 마세요</div>`) : `<div class="note" style="color:#24104f">카테고리: ${esc(g.cat)}</div><div class="mid">눌러서 확인</div>`; }; }
     app.querySelectorAll('[data-id]').forEach(b => b.onclick = () => { buzz(20); sock.emit('vote', b.dataset.id); });
     return;
   }

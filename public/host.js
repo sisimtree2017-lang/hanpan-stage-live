@@ -34,7 +34,7 @@ $('#bSnd').onclick = () => { sound = !sound; store.set('sound', sound); $('#bSnd
 let tt; const toast = m => { const e = $('#toast'); e.textContent = m; e.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => e.classList.remove('on'), 2400); };
 
 /* ---------- confetti ---------- */
-const fx = $('#fx'), fc = fx.getContext('2d'); let parts = [], fxOn = false; const COL = ['#a6ecff', '#c9bbff', '#ffbfe3', '#ffe9b0', '#ffffff', '#9de7ff'];
+const fx = $('#fx'), fc = fx.getContext('2d'); let parts = [], fxOn = false; const COL = ['#ffd23f', '#ff4f7b', '#36d6ff', '#2fe0a8', '#ffffff', '#ff9a3d'];
 function confetti(n) { if (matchMedia('(prefers-reduced-motion: reduce)').matches) return; fx.width = innerWidth; fx.height = innerHeight; for (let i = 0; i < n; i++) parts.push({ x: innerWidth / 2 + (Math.random() - .5) * innerWidth * .7, y: innerHeight * .3, vx: (Math.random() - .5) * 16, vy: -Math.random() * 16 - 4, r: Math.random() * 6 + 4, c: COL[i % 6], a: Math.random() * 6, l: 170 }); if (!fxOn) { fxOn = true; requestAnimationFrame(step); } }
 function step() { fc.clearRect(0, 0, fx.width, fx.height); parts = parts.filter(p => p.l-- > 0 && p.y < fx.height + 20); for (const p of parts) { p.vy += .45; p.vx *= .99; p.x += p.vx; p.y += p.vy; p.a += .2; fc.save(); fc.translate(p.x, p.y); fc.rotate(p.a); fc.fillStyle = p.c; fc.fillRect(-p.r, -p.r / 2, p.r * 2, p.r); fc.restore(); } if (parts.length) requestAnimationFrame(step); else { fxOn = false; fc.clearRect(0, 0, fx.width, fx.height); } }
 
@@ -106,7 +106,7 @@ function lobby() {
   return `<div class="lobby"><div class="join"><img src="/qr.svg?pin=${S.pin}" alt="참여용 QR 코드"><div class="u">${esc(location.host)}</div><div class="p">${S.pin}</div><div style="font-weight:700">카메라로 QR을 찍거나, 주소에 들어가 PIN을 입력하세요</div></div>
   <div><div class="row" style="align-items:baseline;gap:16px"><div class="big-count">${S.on}명</div><h2 style="font-size:clamp(28px,3vw,44px)">입장 완료!</h2></div>${crowd()}</div></div>
   <div class="sect"><h2>게임 고르기</h2><span class="note">휴대폰이 컨트롤러가 됩니다. Space 또는 → 키로 다음 단계 진행.</span></div>
-  <div class="games">${GAMES.map(g => `<button class="card" data-start="${g.id}" style="--c:${g.k === '액션' ? 'var(--mint)' : g.k === '퀴즈' ? 'var(--sun)' : 'var(--t3)'}"><span class="k">${g.k}</span><h3>${g.n}</h3><p>${g.d}</p></button>`).join('')}</div>
+  <div class="games">${GAMES.map((g, gi) => `<button class="card" data-start="${g.id}" style="--c:var(--t${[0,1,2,4,3,6,5,7][gi % 8]})"><span class="k">${g.k}</span><h3>${g.n}</h3><p>${g.d}</p></button>`).join('')}</div>
   <div class="keys"><span><kbd>Space</kbd>/<kbd>→</kbd> 다음 단계</span><span><kbd>B</kbd> 점수판</span><span><kbd>F</kbd> 전체화면</span><span><kbd>Esc</kbd> 게임 종료</span></div>`;
 }
 function rankList(arr, fmt = x => x.s + '점') {
@@ -184,8 +184,8 @@ function stage(g) {
       if (g.phase === 'intro') body = `<div class="q">눈덩이 던지기</div><p class="mute" style="font-size:22px">휴대폰의 눈덩이를 위로 휙 쓸어 올리세요. 세게 쓸수록 멀리, 비스듬히 쓸면 옆으로 날아갑니다. 바람도 계산하세요! 라운드마다 한 번, 3라운드.</p>`;
       else { const w = g.wind || 0;
         body = `<div class="row" style="justify-content:center"><span class="pill" style="font-size:20px">바람 ${w === 0 ? '없음' : (w > 0 ? '→ 오른쪽 ' : '← 왼쪽 ') + Math.abs(w * 10).toFixed(0)}</span><span class="pill" style="font-size:20px">${g.thrown}명 던짐</span></div>
-        <svg class="field" viewBox="-100 -12 200 120" preserveAspectRatio="xMidYMid meet"><g transform="translate(0,105) scale(1,-1)"><line x1="-100" y1="0" x2="100" y2="0" stroke="#1b1822" stroke-width=".6" stroke-dasharray="2 2"/>${[22, 16, 10, 4.5].map((r, i) => `<circle cx="0" cy="70" r="${r}" fill="${['#ffffff', '#c4574a', '#ffffff', '#c4574a'][i]}" stroke="#1b1822" stroke-width=".4"/>`).join('')}<circle cx="0" cy="70" r="1.8" fill="#d9b77e"/>
-        ${(g.throws || []).map(t => `<g class="ball"><circle cx="${t.x}" cy="${Math.min(112, t.y)}" r="2.6" fill="#fff" stroke="${S.teamMode ? ['#c4574a', '#e0a800', '#1fae84', '#e04fb4', '#1f8fd6', '#8a5cff', '#e07a1f', '#8aa31a'][t.team % 8] : '#1b1822'}" stroke-width=".8"/></g>`).join('')}</g>
+        <svg class="field" viewBox="-100 -12 200 120" preserveAspectRatio="xMidYMid meet"><g transform="translate(0,105) scale(1,-1)"><line x1="-100" y1="0" x2="100" y2="0" stroke="#24104f" stroke-width=".6" stroke-dasharray="2 2"/>${[22, 16, 10, 4.5].map((r, i) => `<circle cx="0" cy="70" r="${r}" fill="${['#ffffff', '#c4574a', '#ffffff', '#c4574a'][i]}" stroke="#24104f" stroke-width=".4"/>`).join('')}<circle cx="0" cy="70" r="1.8" fill="#d9b77e"/>
+        ${(g.throws || []).map(t => `<g class="ball"><circle cx="${t.x}" cy="${Math.min(112, t.y)}" r="2.6" fill="#fff" stroke="${S.teamMode ? ['#c4574a', '#e0a800', '#1fae84', '#e04fb4', '#1f8fd6', '#8a5cff', '#e07a1f', '#8aa31a'][t.team % 8] : '#24104f'}" stroke-width=".8"/></g>`).join('')}</g>
         ${(g.throws || []).slice(-8).map(t => `<text x="${t.x + 3}" y="${105 - Math.min(112, t.y) + 1}">${esc(t.n)} ${t.s}</text>`).join('')}</svg>
         ${g.phase !== 'go' ? `<div class="row" style="justify-content:center">${(g.top || []).map((x, i) => `<span class="pill">${i + 1}. ${esc(x.n)} ${x.s}점</span>`).join('')}</div>` : ''}`; }
       break; }
