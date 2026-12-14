@@ -19,7 +19,7 @@ app.disable('x-powered-by');
 const srv = http.createServer(app);
 const io = new Server(srv, { pingInterval: 10000, pingTimeout: 20000, maxHttpBufferSize: 2e5, cors: { origin: false } });
 
-app.use(express.static(path.join(__dirname, 'public'), { maxAge: '5m' }));
+app.use(express.static(path.join(__dirname, 'public'), { maxAge: 0 }));
 app.get('/host', (q, r) => r.sendFile(path.join(__dirname, 'public', 'host.html')));
 app.get('/health', (q, r) => r.json({ ok: true, rooms: rooms.size, players: [...rooms.values()].reduce((s, x) => s + x.players.size, 0), up: Math.round(process.uptime()) }));
 app.get('/qr.svg', async (q, r) => {
