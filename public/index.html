@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1436c4">
+<title>한판 스테이지 LIVE · 참여</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Noto+Sans+KR:wght@400;700;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/style.css">
+<style>
+html,body{overscroll-behavior:none}
+body{display:flex;flex-direction:column;min-height:100dvh;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+.top{display:flex;align-items:center;gap:8px;padding:10px 14px;background:var(--deep);font-weight:700}
+.top .nm{margin-right:auto;display:flex;align-items:center;gap:8px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.top .dot{width:14px;height:14px;border-radius:50%;background:var(--c);flex:none}
+.top .sc{font-family:"Black Han Sans";color:var(--sun);font-size:20px}
+main{flex:1;display:flex;flex-direction:column;padding:16px;gap:14px}
+.card{background:var(--deep);border-radius:22px;padding:20px}
+h1{font-size:34px}
+.big{font-family:"Black Han Sans";font-size:clamp(40px,14vw,80px);line-height:1.05;word-break:keep-all}
+.mid{font-family:"Black Han Sans";font-size:clamp(24px,7vw,36px);line-height:1.15;word-break:keep-all}
+.grid4{display:grid;grid-template-columns:1fr 1fr;gap:12px;flex:1}
+.pad{border-radius:22px;font-size:clamp(18px,5vw,26px);font-weight:900;color:#111;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:10px;min-height:120px;word-break:keep-all;text-align:center}
+.pad i{font-style:normal;font-family:"Black Han Sans";font-size:40px;line-height:1}
+.pad.sel{outline:6px solid #fff}
+.ox2{display:grid;grid-template-columns:1fr 1fr;gap:12px;flex:1}
+.ox2 button{font-family:"Black Han Sans";font-size:clamp(90px,30vw,160px);border-radius:24px;color:#fff}
+.feet{display:grid;grid-template-columns:1fr 1fr;gap:12px;flex:1;min-height:45vh}
+.feet button{font-family:"Black Han Sans";font-size:34px;border-radius:24px;color:#111}
+.feet button.need{box-shadow:0 0 0 6px #fff inset}
+.prog{height:18px;border-radius:99px;background:rgba(0,0,0,.3);overflow:hidden}
+.prog i{display:block;height:100%;background:var(--sun);transition:width .1s}
+.tap{flex:1;min-height:55vh;border-radius:50%;aspect-ratio:1;align-self:center;width:min(86vw,420px);font-family:"Black Han Sans";font-size:52px;color:#fff;box-shadow:0 12px 0 rgba(0,0,0,.3)}
+.tap:active{transform:translateY(8px);box-shadow:0 4px 0 rgba(0,0,0,.3)}
+.throwzone{flex:1;min-height:55vh;border-radius:24px;background:linear-gradient(#cfe9ff,#fff);position:relative;touch-action:none;overflow:hidden}
+.throwzone .snow{position:absolute;left:50%;bottom:40px;width:90px;height:90px;margin-left:-45px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#fff,#dfe9f5);box-shadow:0 6px 0 #b9c9dc;transition:transform .5s cubic-bezier(.2,.8,.3,1),opacity .5s}
+.throwzone .tgt{position:absolute;left:50%;top:18px;width:80px;height:80px;margin-left:-40px;border-radius:50%;background:radial-gradient(circle,#ffd84a 0 12%,#ff5a4e 12% 30%,#fff 30% 50%,#ff5a4e 50% 70%,#fff 70%);opacity:.8}
+.throwzone p{position:absolute;left:0;right:0;bottom:4px;text-align:center;color:#0a1d73;font-weight:900;margin:0}
+.reactbox{flex:1;min-height:60vh;border-radius:24px;font-family:"Black Han Sans";font-size:clamp(44px,14vw,80px);color:#fff}
+form{display:grid;gap:12px}
+input.code{font-family:"Black Han Sans";font-size:40px;text-align:center;letter-spacing:.3em}
+.ok{color:var(--mint)}.no{color:var(--hot)}
+.votes{display:grid;gap:10px}
+.votes button{min-height:64px;font-size:22px}
+.votes button.sel{background:var(--sun);color:#111}
+.secret{background:#fff;color:#0a1d73;border-radius:22px;padding:24px;min-height:160px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px}
+</style>
+</head>
+<body>
+<div class="top" id="top" hidden><span class="nm"><span class="dot" id="tdot"></span><span id="tname"></span></span><span id="trank" class="note"></span><span class="sc" id="tscore">0</span></div>
+<main id="app"></main>
+<div class="toast" id="toast"></div>
+<script src="/socket.io/socket.io.js"></script>
+<script src="/play.js"></script>
+</body>
+</html>

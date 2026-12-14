@@ -1,0 +1,40 @@
+// 가상 참가자 N명으로 모든 게임을 한 바퀴 돌리는 부하·동작 테스트
+const { io } = require('socket.io-client');
+const URL = process.env.URL || 'http://localhost:3000', N = +process.env.N || 150;
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+(async () => {
+  const host = io(URL, { transports: ['websocket'] }); let H = null; host.on('h', s => { H = { ...H, ...s }; });
+  const room = await new Promise(r => host.emit('host:create', {}, r));
+  const act = (a, m = {}) => new Promise(r => host.emit('host', { a, ...m }, x => { if (x?.err) console.log('host err', a, x.err); r(x); }));
+  const ps = [], lat = []; let errs = 0;
+  for (let i = 0; i < N; i++) {
+    const s = io(URL, { transports: i % 5 ? ['websocket'] : ['polling'] }); // 20%는 polling 강제
+    s.state = null; s.on('p', st => { s.state = st; if (s.waitT) { lat.push(Date.now() - s.waitT); s.waitT = 0; } });
+    s.on('connect_error', () => errs++);
+    ps.push(s);
+  }
+  await Promise.all(ps.map((s, i) => new Promise(r => s.emit('join', { pin: room.pin, name: '봇' + i }, x => { if (x.err) { console.log(x.err); errs++; } s.token = x.token; r(); }))));
+  await sleep(500); console.log('joined', H.on, 'connected / players', H.count);
+  await act('teams', { on: true, count: 4 });
+  const play = async (id, fn, opt = {}) => {
+    await act('start', { game: id, opt }); await sleep(300); const t = Date.now(); await fn(); console.log(`✓ ${id}  ${Date.now() - t}ms  phase=${H.game?.phase}`); await act('end'); await sleep(200);
+  };
+  const q = async (rounds, ans) => { for (let r = 0; r < rounds; r++) { await sleep(200); ps.forEach(s => { s.waitT = Date.now(); s.emit('ans', ans(s)); }); await sleep(500); await act('next'); await sleep(250); if (H.game?.phase === 'end') break; await act('next'); } };
+  await play('quiz', () => q(3, () => 1 + Math.floor(Math.random() * 4)), { count: 3 });
+  await play('ox', () => q(4, () => Math.random() < .5 ? 'O' : 'X'), { count: 4 });
+  await play('bal', () => q(2, () => Math.random() < .5 ? 'A' : 'B'), { count: 2 });
+  await play('cho', () => q(2, s => s.state?.game?.q ? (Math.random() < .3 ? '송년회' : '오답') : '오답'), { count: 2 });
+  await play('run', async () => { await act('next'); await sleep(3300); const iv = setInterval(() => ps.forEach(s => s.emit('step', 2)), 150); await sleep(5500); clearInterval(iv); await sleep(400); console.log('  finishers', H.game.finish?.length, 'phase', H.game.phase); if (H.game.phase === 'go') await act('next'); await act('next'); });
+  await play('tug', async () => { await act('next'); await sleep(3300); const iv = setInterval(() => ps.forEach((s, i) => s.emit('tap', i % 2 ? 2 : 1)), 150); await sleep(4000); clearInterval(iv); console.log('  pos', H.game.pos?.toFixed(1), 'phase', H.game.phase); if (H.game.phase === 'go') await act('next'); });
+  await play('throw', async () => { await act('next'); await sleep(200); ps.forEach(s => s.emit('throw', { p: .5 + Math.random() * .4, a: Math.random() - .5 })); await sleep(2200); console.log('  thrown', H.game.thrown, 'phase', H.game.phase, 'top', H.game.top?.[0]?.s); });
+  await play('react', async () => { await act('next'); await sleep(5200); ps.forEach(s => s.emit('react', { ms: 150 + Math.floor(Math.random() * 300) })); await sleep(1200); console.log('  top', H.game.top?.[0], 'phase', H.game.phase); });
+  await play('liar', async () => { await act('liar', { cat: 0 }); await sleep(200); await act('next'); await sleep(200); ps.forEach(s => { const st = s.state?.game?.stage; if (st?.length) s.emit('vote', st[0].id); }); await sleep(400); await act('next'); await sleep(300); console.log('  liar', H.game.liar, 'caught', H.game.caught); });
+  await play('draw', async () => { await act('draw'); await sleep(4900); const w = ps.filter(s => s.state?.game?.won).length; console.log('  winner', H.game.wname, 'phones lit', w); });
+  // 재접속: 10명 끊었다가 같은 토큰으로 복귀
+  for (const s of ps.slice(0, 10)) s.disconnect(); await sleep(300); console.log('after drop on=', H.on);
+  await Promise.all(ps.slice(0, 10).map(s => new Promise(r => { s.connect(); s.emit('join', { pin: room.pin, token: s.token }, r); }))); await sleep(400);
+  console.log('after rejoin on=', H.on, 'players', H.count);
+  lat.sort((a, b) => a - b); console.log(`latency p50=${lat[lat.length >> 1]}ms p95=${lat[Math.floor(lat.length * .95)]}ms n=${lat.length}  connect errors=${errs}`);
+  const mem = await (await fetch(URL + '/health')).json(); console.log('health', mem);
+  process.exit(0);
+})();

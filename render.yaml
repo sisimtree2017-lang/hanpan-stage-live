@@ -1,0 +1,13 @@
+services:
+  - type: web
+    name: hanpan-stage-live
+    runtime: node
+    plan: starter        # 무료(free)는 15분 동안 접속이 없으면 잠들어 첫 접속이 30~60초 걸립니다
+    buildCommand: npm ci --omit=dev
+    startCommand: node server.js
+    healthCheckPath: /health
+    envVars:
+      - key: ANTHROPIC_API_KEY   # AI 문제 생성용(선택)
+        sync: false
+      - key: MAX_PLAYERS
+        value: "300"

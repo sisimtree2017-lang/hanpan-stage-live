@@ -1,0 +1,28 @@
+:root{color-scheme:dark;--bg:#1436c4;--bg2:#0f2a9e;--deep:#0a1d73;--ink:#fff;--mute:#c9d4ff;--hot:#ff5a4e;--sun:#ffd84a;--mint:#3ee0b0;--sky:#1fa7ff;--line:rgba(255,255,255,.18);
+--t0:#ff5a4e;--t1:#ffd84a;--t2:#3ee0b0;--t3:#ff8ad8;--t4:#7fd1ff;--t5:#b99bff;--t6:#ffa64d;--t7:#e8ff7a}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Noto Sans KR",system-ui,sans-serif;overflow-x:clip;
+background-image:radial-gradient(1200px 600px at 50% -10%,rgba(255,255,255,.16),transparent 60%),repeating-linear-gradient(90deg,transparent 0 79px,rgba(255,255,255,.035) 79px 80px)}
+button,input,textarea,select{font:inherit;color:inherit}
+button{cursor:pointer;border:0;border-radius:14px;min-height:44px;padding:0 16px;background:rgba(255,255,255,.12);font-weight:700;touch-action:manipulation}
+button:hover{background:rgba(255,255,255,.2)}
+button:disabled{opacity:.4;cursor:default}
+button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
+.pri{background:var(--sun);color:#1a1a1a}.pri:hover{background:#ffe27a}
+.hot{background:var(--hot);color:#fff}
+.ghost{background:transparent;border:2px solid var(--line)}
+input,textarea,select{background:rgba(0,0,0,.25);border:2px solid var(--line);border-radius:12px;padding:10px 12px;font-size:16px;width:100%}
+textarea{min-height:180px;resize:vertical;line-height:1.5}
+h1,h2,h3,.disp{font-family:"Black Han Sans","Noto Sans KR",sans-serif;font-weight:400;line-height:1.08;margin:0}
+.mute{color:var(--mute)}.note{font-size:13px;color:var(--mute)}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.center{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:14px}
+.pill{padding:6px 14px;border-radius:999px;background:rgba(0,0,0,.25);font-weight:700;font-size:15px}
+.ans{font-family:"Black Han Sans";color:#fff;background:var(--hot);padding:6px 24px;border-radius:16px;animation:pop .35s cubic-bezier(.2,1.6,.4,1)}
+@keyframes pop{from{transform:scale(.4);opacity:0}to{transform:scale(1);opacity:1}}
+@keyframes beat{to{transform:scale(1.12)}}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#111;color:#fff;padding:12px 20px;border-radius:12px;z-index:60;font-weight:700;opacity:0;transition:.3s;pointer-events:none;max-width:90vw;text-align:center}
+.toast.on{opacity:1}
+.conn{position:fixed;top:0;left:0;right:0;z-index:70;background:var(--hot);color:#fff;text-align:center;font-weight:700;padding:6px;font-size:14px}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}

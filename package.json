@@ -1,0 +1,24 @@
+{
+  "name": "hanpan-stage-live",
+  "version": "1.0.0",
+  "description": "한판 스테이지 LIVE - 대형 화면 + 휴대폰 동시접속 실시간 파티게임",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "loadtest": "node test/load.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "license": "UNLICENSED",
+  "private": true,
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.20.0",
+    "express": "^4.22.3",
+    "qrcode": "^1.5.4",
+    "socket.io": "^4.8.4"
+  },
+  "devDependencies": {
+    "socket.io-client": "^4.8.4"
+  }
+}

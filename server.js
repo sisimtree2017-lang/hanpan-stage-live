@@ -1,0 +1,466 @@
+'use strict';
+// 한판 스테이지 LIVE: 대형 화면(호스트) + 참가자 휴대폰 실시간 파티게임 서버
+const path = require('path');
+const fs = require('fs');
+const crypto = require('crypto');
+const http = require('http');
+const express = require('express');
+const { Server } = require('socket.io');
+const QRCode = require('qrcode');
+const { DEF, parse, toText, AI, chosung, norm } = require('./lib/packs');
+
+const PORT = +process.env.PORT || 3000;
+const MAX_PLAYERS = +process.env.MAX_PLAYERS || 300;
+const DATA = process.env.DATA_DIR || path.join(__dirname, 'data');
+const ROOM_TTL = 8 * 3600e3;
+
+const app = express();
+app.disable('x-powered-by');
+const srv = http.createServer(app);
+const io = new Server(srv, { pingInterval: 10000, pingTimeout: 20000, maxHttpBufferSize: 2e5, cors: { origin: false } });
+
+app.use(express.static(path.join(__dirname, 'public'), { maxAge: '5m' }));
+app.get('/host', (q, r) => r.sendFile(path.join(__dirname, 'public', 'host.html')));
+app.get('/health', (q, r) => r.json({ ok: true, rooms: rooms.size, players: [...rooms.values()].reduce((s, x) => s + x.players.size, 0), up: Math.round(process.uptime()) }));
+app.get('/qr.svg', async (q, r) => {
+  const pin = String(q.query.pin || '').replace(/\D/g, '').slice(0, 6);
+  const proto = (q.headers['x-forwarded-proto'] || q.protocol || 'http').split(',')[0];
+  const url = `${proto}://${q.headers.host}/?pin=${pin}`;
+  try { r.type('image/svg+xml').send(await QRCode.toString(url, { type: 'svg', margin: 1, errorCorrectionLevel: 'M', color: { dark: '#0a1d73', light: '#ffffff' } })); }
+  catch (e) { r.status(500).end(); }
+});
+
+/* ---------------- utils ---------------- */
+const now = () => Date.now();
+const rid = (n = 8) => crypto.randomBytes(n).toString('base64url').slice(0, n);
+const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = crypto.randomInt(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const pick = a => a[crypto.randomInt(a.length)];
+const clip = (s, n) => String(s ?? '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, n);
+
+/* ---------------- rooms ---------------- */
+const rooms = new Map();
+function newPin() { let p; do { p = String(1000 + crypto.randomInt(9000)); } while (rooms.has(p)); return p; }
+function makeRoom() {
+  const r = { pin: newPin(), hostToken: rid(16), created: now(), last: now(), locked: false, teamMode: false, teamCount: 4,
+    teamNames: ['레드', '옐로', '민트', '핑크', '스카이', '퍼플', '오렌지', '라임'], players: new Map(), packs: { ...DEF }, game: null, winners: new Set(), plVer: 1, sent: {} };
+  rooms.set(r.pin, r); return r;
+}
+const connected = r => [...r.players.values()].filter(p => p.sid);
+function assignTeam(r) {
+  const c = Array(r.teamCount).fill(0); for (const p of r.players.values()) if (p.team < r.teamCount) c[p.team]++;
+  return c.indexOf(Math.min(...c));
+}
+function rebalance(r) { let i = 0; for (const p of shuffle([...r.players.values()])) p.team = i++ % r.teamCount; r.plVer++; }
+function teamScores(r) {
+  const t = Array.from({ length: r.teamCount }, (_, i) => ({ i, n: r.teamNames[i], s: 0, m: 0 }));
+  for (const p of r.players.values()) if (t[p.team]) { t[p.team].s += p.score; t[p.team].m++; }
+  return t;
+}
+function award(r, p, pts) { if (!p || !pts) return; p.score += pts; if (r.game) r.game.gain.set(p.token, (r.game.gain.get(p.token) || 0) + pts); r.plVer++; }
+const touch = r => { r.last = now(); r.dirtyH = true; r.dirtyP = true; saveSoon(); };
+
+/* ---------------- games ---------------- */
+const SEC = { quiz: 15, ox: 10, bal: 12, cho: 25, emo: 25, liarVote: 25, run: 30, throw: 15, tug: 20 };
+const GAMES = {
+  quiz: { name: '스피드 퀴즈', type: 'q' }, ox: { name: 'OX 서바이벌', type: 'q' }, bal: { name: '밸런스 투표', type: 'q' },
+  cho: { name: '초성 퀴즈', type: 'q' }, emo: { name: '이모지 퀴즈', type: 'q' }, liar: { name: '라이어 찾기' },
+  run: { name: '달리기 경주' }, throw: { name: '눈덩이 던지기' }, tug: { name: '줄다리기' }, react: { name: '반응속도 대결' }, draw: { name: '경품 추첨' }
+};
+function setTimer(r, ms, fn) { clearTimeout(r.timer); r.timer = setTimeout(() => { try { fn(); touch(r); } catch (e) { console.error(e); } }, ms); }
+
+function startGame(r, id, opt = {}) {
+  clearTimeout(r.timer);
+  const g = r.game = { id, name: GAMES[id].name, phase: 'intro', i: -1, gain: new Map(), answers: new Map(), sec: Math.min(120, Math.max(5, +opt.sec || SEC[id] || 15)) };
+  if (GAMES[id].type === 'q') {
+    let items = shuffle(parse[id](r.packs[id]));
+    if (opt.count) items = items.slice(0, Math.max(1, +opt.count));
+    if (!items.length) { r.game = null; return '문제가 없습니다. 문제 편집에서 입력해 주세요.'; }
+    g.items = items; g.n = items.length;
+    if (id === 'ox') g.alive = new Set(connected(r).map(p => p.token));
+  }
+  if (id === 'liar') { g.cats = parse.liar(r.packs.liar); g.phase = 'setup'; g.stageN = Math.min(6, Math.max(3, +opt.stage || 5)); if (!g.cats.length) { r.game = null; return '라이어 단어가 없습니다.'; } }
+  if (id === 'throw') { g.round = 0; g.rounds = 3; g.total = new Map(); }
+  if (id === 'react') { g.round = 0; g.rounds = 3; g.best = new Map(); }
+  if (id === 'draw') { g.phase = 'ready'; g.exclude = opt.exclude !== false; }
+  return null;
+}
+
+/* ---- question games ---- */
+function openQ(r) {
+  const g = r.game; g.i++; g.answers = new Map();
+  if (g.i >= g.n) return endGame(r);
+  g.phase = 'q'; g.t0 = now(); g.endsAt = now() + g.sec * 1000;
+  setTimer(r, g.sec * 1000 + 300, () => reveal(r));
+}
+function reveal(r) {
+  const g = r.game; if (!g || g.phase !== 'q') return; clearTimeout(r.timer);
+  const it = g.items[g.i]; g.phase = 'rev';
+  if (g.id === 'quiz') {
+    g.dist = [0, 0, 0, 0];
+    for (const [tok, a] of g.answers) {
+      g.dist[a.v - 1]++; const p = r.players.get(tok); if (!p) continue;
+      if (a.v === it.a) { p.streak = (p.streak || 0) + 1; a.pts = Math.round(500 + 500 * Math.max(0, (g.endsAt - a.t) / (g.sec * 1000))) + Math.min(300, (p.streak - 1) * 100); award(r, p, a.pts); }
+      else p.streak = 0;
+    }
+    for (const p of r.players.values()) if (!g.answers.has(p.token)) p.streak = 0;
+  } else if (g.id === 'ox') {
+    g.dist = { O: 0, X: 0 }; const before = g.alive.size; const out = [];
+    for (const tok of [...g.alive]) {
+      const a = g.answers.get(tok); if (a) g.dist[a.v]++;
+      if (!a || a.v !== it.a) { g.alive.delete(tok); out.push(tok); } else { a.pts = 100; award(r, r.players.get(tok), 100); }
+    }
+    g.lastOut = out; g.out = before - g.alive.size;
+  } else if (g.id === 'bal') {
+    let A = 0, B = 0; for (const a of g.answers.values()) a.v === 'A' ? A++ : B++;
+    g.dist = { A, B }; const minor = A === B ? null : (A < B ? 'A' : 'B');
+    for (const [tok, a] of g.answers) { a.pts = 50 + (a.v === minor ? 100 : 0); award(r, r.players.get(tok), a.pts); }
+  }
+}
+function qAnswer(r, p, v) {
+  const g = r.game, it = g.items[g.i]; if (g.phase !== 'q' || now() > g.endsAt + 500) return;
+  if (g.id === 'quiz') { v = +v; if (!(v >= 1 && v <= 4) || g.answers.has(p.token)) return; g.answers.set(p.token, { v, t: now() }); }
+  else if (g.id === 'ox') { if (!g.alive.has(p.token) || (v !== 'O' && v !== 'X')) return; g.answers.set(p.token, { v, t: now() }); }
+  else if (g.id === 'bal') { if (v !== 'A' && v !== 'B') return; g.answers.set(p.token, { v, t: now() }); }
+  else { // cho, emo: typed answers, immediate judgement, up to 5 tries
+    const a = g.answers.get(p.token) || { tries: 0, ok: false, guesses: [] };
+    if (a.ok || a.tries >= 5) return; a.tries++; const txt = clip(v, 30); a.guesses.push(txt);
+    if (norm(txt) && norm(txt) === norm(it.a)) {
+      a.ok = true; a.t = now(); g.order = (g.order || 0) + 1; if (!g.firsts) g.firsts = [];
+      if (g.firsts.length < 8) g.firsts.push(p.name);
+      a.pts = Math.max(300, 1000 - (g.order - 1) * 100); award(r, p, a.pts);
+    }
+    g.answers.set(p.token, a);
+    const on = connected(r); if (on.length && on.every(x => g.answers.get(x.token)?.ok || g.answers.get(x.token)?.tries >= 5)) setTimer(r, 1200, () => reveal(r));
+  }
+  if (g.id === 'quiz' || g.id === 'ox' || g.id === 'bal') {
+    const pool = g.id === 'ox' ? g.alive.size : connected(r).length;
+    if (g.id !== 'bal' && g.answers.size >= pool && pool > 0) setTimer(r, 800, () => reveal(r));
+  }
+}
+function endGame(r) {
+  const g = r.game; clearTimeout(r.timer);
+  if (g.id === 'ox' && g.alive) { g.survivors = [...g.alive].map(t => r.players.get(t)).filter(Boolean); for (const p of g.survivors) award(r, p, 500); }
+  g.phase = 'end';
+  g.rank = [...g.gain].sort((a, b) => b[1] - a[1]).slice(0, 10).map(([t, s]) => ({ n: r.players.get(t)?.name || '?', s, team: r.players.get(t)?.team }));
+}
+
+/* ---- liar ---- */
+function liarStart(r, cat) {
+  const g = r.game, c = g.cats[+cat] || g.cats[0], on = shuffle(connected(r));
+  if (on.length < 3) return '라이어 게임은 3명 이상 접속해야 합니다.';
+  g.stage = on.slice(0, Math.min(g.stageN, on.length)).map(p => p.token);
+  g.cat = c.cat; g.word = pick(c.words); g.liar = pick(g.stage); g.votes = new Map(); g.phase = 'show'; return null;
+}
+function liarReveal(r) {
+  const g = r.game; if (g.phase !== 'vote') return; clearTimeout(r.timer);
+  const tally = {}; for (const v of g.votes.values()) tally[v] = (tally[v] || 0) + 1; g.tally = tally;
+  const max = Math.max(0, ...Object.values(tally)); const tops = Object.keys(tally).filter(k => tally[k] === max);
+  g.caught = max > 0 && tops.length === 1 && tops[0] === g.liar;
+  if (g.caught) { for (const t of g.stage) if (t !== g.liar) award(r, r.players.get(t), 500); }
+  else award(r, r.players.get(g.liar), 1000);
+  for (const [t, v] of g.votes) if (v === g.liar && !g.stage.includes(t)) award(r, r.players.get(t), 300);
+  g.phase = 'rev';
+}
+
+/* ---- action games ---- */
+const GOAL = 60; // 달리기 결승선까지 걸음 수
+function countdown(r, then) { const g = r.game; g.phase = 'count'; g.endsAt = now() + 3000; setTimer(r, 3000, then); }
+function runGo(r) {
+  const g = r.game; g.phase = 'go'; g.endsAt = now() + g.sec * 1000; g.prog = new Map(); g.finish = []; g.rate = new Map();
+  for (const p of connected(r)) g.prog.set(p.token, 0);
+  setTimer(r, g.sec * 1000, () => runEnd(r));
+}
+function runEnd(r) {
+  const g = r.game; if (g.phase !== 'go') return; clearTimeout(r.timer); g.phase = 'rev';
+  const pts = [1000, 800, 650, 500, 400, 300, 250, 200, 150, 100];
+  g.finish.forEach((t, i) => award(r, r.players.get(t), pts[i] || 80));
+  if (r.teamMode) { const tp = teamProg(r, g.prog); const best = tp.slice().sort((a, b) => b.v - a.v)[0]; g.winTeam = best?.i; if (best) for (const p of r.players.values()) if (p.team === best.i && g.prog.has(p.token)) award(r, p, 200); }
+}
+function teamProg(r, m) { const t = Array.from({ length: r.teamCount }, (_, i) => ({ i, sum: 0, m: 0, v: 0 })); for (const [tok, v] of m) { const p = r.players.get(tok); if (p && t[p.team]) { t[p.team].sum += v; t[p.team].m++; } } for (const x of t) x.v = x.m ? x.sum / x.m : 0; return t; }
+// 서버 측 속도 제한: 초당 최대 rate 회
+function limit(g, tok, n, rate) {
+  const t = now(), last = g.rate.get(tok) || { t: t - 300, c: 0 };
+  const allow = Math.ceil((t - last.t) / 1000 * rate) + 1; n = Math.max(0, Math.min(+n || 0, allow, 30));
+  g.rate.set(tok, { t, c: last.c + n }); return n;
+}
+function tugGo(r) {
+  const g = r.game; g.phase = 'go'; g.endsAt = now() + g.sec * 1000; g.pull = [0, 0]; g.rate = new Map(); g.pos = 0;
+  setTimer(r, g.sec * 1000, () => tugEnd(r));
+}
+function tugCalc(r) { const g = r.game; const n = [Math.max(1, g.sideN[0]), Math.max(1, g.sideN[1])]; g.pos = g.pull[0] / n[0] - g.pull[1] / n[1]; return g.pos; }
+function tugEnd(r) {
+  const g = r.game; if (g.phase !== 'go') return; clearTimeout(r.timer); tugCalc(r); g.phase = 'rev';
+  g.win = Math.abs(g.pos) < 1 ? -1 : (g.pos > 0 ? 0 : 1);
+  if (g.win >= 0) for (const [tok, s] of g.side) if (s === g.win) award(r, r.players.get(tok), 300);
+}
+function throwRound(r) {
+  const g = r.game; g.round++; g.phase = 'go'; g.wind = Math.round((Math.random() * 2 - 1) * 10) / 10; g.throws = []; g.thrown = new Set();
+  g.endsAt = now() + g.sec * 1000; setTimer(r, g.sec * 1000, () => throwEnd(r));
+}
+function throwEnd(r) { const g = r.game; if (g.phase !== 'go') return; clearTimeout(r.timer); g.phase = g.round >= g.rounds ? 'end2' : 'rev'; if (g.phase === 'end2') { endGame(r); g.rank = [...g.total].sort((a, b) => b[1] - a[1]).slice(0, 10).map(([t, s]) => ({ n: r.players.get(t)?.name || '?', s, team: r.players.get(t)?.team })); } }
+function reactRound(r) {
+  const g = r.game; g.round++; g.phase = 'wait'; g.res = new Map(); g.fouls = new Set();
+  const wait = 2000 + crypto.randomInt(3000);
+  setTimer(r, wait, () => { g.phase = 'go'; g.goAt = now(); setTimer(r, 3000, () => reactEnd(r)); });
+}
+function reactEnd(r) {
+  const g = r.game; if (g.phase !== 'go') return; g.phase = 'rev';
+  const rk = [...g.res].sort((a, b) => a[1] - b[1]); const pts = [500, 400, 300, 200, 100];
+  rk.forEach(([t, ms], i) => { if (pts[i]) award(r, r.players.get(t), pts[i]); const b = g.best.get(t); if (!b || ms < b) g.best.set(t, ms); });
+  g.top = rk.slice(0, 10).map(([t, ms]) => ({ n: r.players.get(t)?.name || '?', ms, team: r.players.get(t)?.team }));
+  if (g.round >= g.rounds) g.last = true;
+}
+
+/* ---------------- host actions ---------------- */
+function hostAction(r, m, sock) {
+  const g = r.game, a = m.a;
+  switch (a) {
+    case 'start': { const e = startGame(r, m.game, m.opt || {}); if (e) return e; const ng = r.game; if (GAMES[ng.id].type === 'q') openQ(r); break; }
+    case 'next':
+      if (!g) break;
+      if (GAMES[g.id].type === 'q') { if (g.phase === 'q') reveal(r); else if (g.id === 'ox' && g.alive.size <= 1 && g.phase === 'rev') endGame(r); else openQ(r); }
+      else if (g.id === 'liar') { if (g.phase === 'show') { g.phase = 'vote'; g.endsAt = now() + SEC.liarVote * 1000; setTimer(r, SEC.liarVote * 1000, () => liarReveal(r)); } else if (g.phase === 'vote') liarReveal(r); else if (g.phase === 'rev') g.phase = 'setup'; }
+      else if (g.id === 'run') { if (g.phase === 'intro') countdown(r, () => runGo(r)); else if (g.phase === 'go') runEnd(r); else if (g.phase === 'rev') endGame(r); }
+      else if (g.id === 'tug') {
+        if (g.phase === 'intro') {
+          const on = connected(r); g.side = new Map(); g.sideN = [0, 0];
+          const two = r.teamMode && r.teamCount === 2;
+          shuffle(on).forEach((p, i) => { const s = two ? p.team : i % 2; g.side.set(p.token, s); g.sideN[s]++; });
+          g.sideNames = two ? [r.teamNames[0], r.teamNames[1]] : ['청팀', '홍팀'];
+          countdown(r, () => tugGo(r));
+        } else if (g.phase === 'go') tugEnd(r); else if (g.phase === 'rev') endGame(r);
+      }
+      else if (g.id === 'throw') { if (g.phase === 'intro' || g.phase === 'rev') throwRound(r); else if (g.phase === 'go') throwEnd(r); }
+      else if (g.id === 'react') { if (g.phase === 'intro' || (g.phase === 'rev' && !g.last)) reactRound(r); else if (g.phase === 'rev') { endGame(r); g.rank = [...g.best].sort((a, b) => a[1] - b[1]).slice(0, 10).map(([t, ms]) => ({ n: r.players.get(t)?.name || '?', s: ms + 'ms', team: r.players.get(t)?.team })); } }
+      break;
+    case 'reveal': if (g && GAMES[g.id].type === 'q') reveal(r); break;
+    case 'revive': if (g && g.id === 'ox' && g.lastOut) { for (const t of g.lastOut) g.alive.add(t); g.lastOut = []; } break;
+    case 'liar': if (g && g.id === 'liar') { const e = liarStart(r, m.cat); if (e) return e; } break;
+    case 'draw':
+      if (g && g.id === 'draw' && g.phase !== 'spin') {
+        const pool = connected(r).filter(p => !(g.exclude && r.winners.has(p.token)));
+        if (!pool.length) return '추첨할 참가자가 없습니다.';
+        const w = pick(pool); g.winner = w.token; g.wname = w.name; g.names = shuffle(pool.map(p => p.name)).slice(0, 40);
+        g.phase = 'spin'; g.endsAt = now() + 4500; r.winners.add(w.token);
+        setTimer(r, 4600, () => { g.phase = 'won'; });
+      }
+      break;
+    case 'drawex': if (g && g.id === 'draw') g.exclude = !g.exclude; break;
+    case 'end': clearTimeout(r.timer); r.game = null; break;
+    case 'lock': r.locked = !r.locked; break;
+    case 'teams': r.teamMode = !!m.on; r.teamCount = Math.min(8, Math.max(2, +m.count || r.teamCount)); if (Array.isArray(m.names)) m.names.forEach((n, i) => { if (i < 8) r.teamNames[i] = clip(n, 10) || r.teamNames[i]; }); rebalance(r); break;
+    case 'kick': { const p = [...r.players.values()].find(x => x.id === m.id); if (p) { if (p.sid) io.to(p.sid).emit('kicked'); r.players.delete(p.token); r.plVer++; } break; }
+    case 'resetScores': for (const p of r.players.values()) p.score = 0; r.winners.clear(); r.plVer++; break;
+    case 'pack': if (DEF[m.game] !== undefined) r.packs[m.game] = String(m.text || '').slice(0, 20000); break;
+    case 'packReset': if (DEF[m.game] !== undefined) r.packs[m.game] = DEF[m.game]; break;
+    case 'ai': runAI(r, m, sock); break;
+  }
+  return null;
+}
+
+/* ---------------- AI ---------------- */
+let anthropic = null;
+try { if (process.env.ANTHROPIC_API_KEY) { const Anthropic = require('@anthropic-ai/sdk'); anthropic = new (Anthropic.default || Anthropic)(); } } catch (e) { anthropic = null; }
+async function runAI(r, m, sock) {
+  const id = m.game; if (!AI[id]) return;
+  if (!anthropic) return sock.emit('ai', { ok: false, msg: '서버에 ANTHROPIC_API_KEY가 설정되지 않았어요. 문제 편집으로 직접 입력할 수 있습니다.' });
+  if (r.aiBusy) return sock.emit('ai', { ok: false, msg: '이미 만드는 중이에요.' });
+  r.aiBusy = true;
+  const prompt = `너는 한국 행사 MC를 돕는 파티게임 작가다. ${AI[id].d}
+행사 주제와 참가자: ${clip(m.topic, 200) || '연말 송년회, 직장인'}
+난이도: ${clip(m.level, 10) || '보통'}
+개수: ${Math.min(30, Math.max(3, +m.num || 12))}개
+규칙: 한국어로 쓴다. 누구도 불쾌하거나 차별적이지 않게, 실존 인물 비방 금지, 사실 문제는 확실한 사실만. 텍스트 안에 | 와 # 문자를 쓰지 않는다.
+출력: 설명 없이 JSON 배열만. 형식: ${AI[id].s}`;
+  try {
+    const res = await anthropic.beta.messages.create({
+      model: 'claude-opus-5-5', max_tokens: 16000, output_config: { effort: 'low' },
+      betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default',
+      messages: [{ role: 'user', content: prompt }]
+    });
+    if (res.stop_reason === 'refusal') throw new Error('요청이 거절되었어요. 주제를 바꿔 보세요.');
+    const text = res.content.filter(b => b.type === 'text').map(b => b.text).join('');
+    const j = JSON.parse(text.slice(text.indexOf('['), text.lastIndexOf(']') + 1));
+    const out = toText[id](Array.isArray(j) ? j : []);
+    if (!parse[id](out).length) throw new Error('형식이 맞지 않는 답이 왔어요.');
+    r.packs[id] = m.mode === 'add' ? r.packs[id].trim() + '\n' + out : out;
+    sock.emit('ai', { ok: true, game: id, text: r.packs[id], n: parse[id](r.packs[id]).length }); touch(r);
+  } catch (e) {
+    sock.emit('ai', { ok: false, msg: '만들지 못했어요: ' + (e.message || '알 수 없는 오류').slice(0, 200) });
+  } finally { r.aiBusy = false; }
+}
+
+/* ---------------- views ---------------- */
+function plist(r) { return [...r.players.values()].map(p => ({ id: p.id, n: p.name, t: p.team, s: p.score, on: !!p.sid })); }
+function hostView(r, full) {
+  const g = r.game, on = connected(r).length;
+  const v = { pin: r.pin, now: now(), locked: r.locked, teamMode: r.teamMode, teamCount: r.teamCount, teamNames: r.teamNames.slice(0, r.teamCount), count: r.players.size, on, ai: !!anthropic, teams: r.teamMode ? teamScores(r) : null };
+  if (full || r.sent.plVer !== r.plVer) { v.players = plist(r); r.sent.plVer = r.plVer; }
+  if (full) v.packs = r.packs;
+  if (!g) return v;
+  const G_ = { id: g.id, name: g.name, phase: g.phase, endsAt: g.endsAt, dur: g.phase === 'count' ? 3 : g.phase === 'vote' ? SEC.liarVote : g.sec, i: g.i, n: g.n, rank: g.phase === 'end' || g.phase === 'end2' ? g.rank : undefined };
+  if (GAMES[g.id].type === 'q' && g.items && g.i >= 0 && g.i < g.n) {
+    const it = g.items[g.i]; G_.item = it; G_.answered = g.answers.size;
+    if (g.id === 'cho') G_.cho = chosung(it.a);
+    if (g.id === 'cho' || g.id === 'emo') { G_.correct = [...g.answers.values()].filter(a => a.ok).length; G_.firsts = g.firsts || []; G_.answered = g.answers.size; if (g.phase === 'q') G_.item = { ...it, a: undefined }; }
+    if (g.phase === 'q' && g.id !== 'cho' && g.id !== 'emo') G_.item = { ...it, a: undefined, e: undefined };
+    if (g.id === 'bal' && g.phase === 'q') { let A = 0; for (const a of g.answers.values()) if (a.v === 'A') A++; G_.live = { A, B: g.answers.size - A }; }
+    if (g.phase === 'rev') { G_.dist = g.dist; G_.top = [...g.answers].filter(([, a]) => a.pts).sort((a, b) => b[1].pts - a[1].pts).slice(0, 5).map(([t, a]) => ({ n: r.players.get(t)?.name, s: a.pts })); }
+    if (g.id === 'ox') { G_.alive = g.alive.size; G_.out = g.out; G_.canRevive = !!(g.lastOut && g.lastOut.length); }
+  }
+  if (g.id === 'ox' && g.phase === 'end') { G_.survivors = (g.survivors || []).map(p => p.name).slice(0, 30); G_.alive = g.survivors?.length || 0; }
+  if (g.id === 'liar') {
+    G_.cats = g.cats.map(c => c.cat); G_.stageN = g.stageN;
+    if (g.stage) { G_.stage = g.stage.map(t => ({ id: r.players.get(t)?.id, n: r.players.get(t)?.name || '?' })); G_.cat = g.cat; G_.votes = g.votes.size; }
+    if (g.phase === 'rev') { G_.word = g.word; G_.liar = r.players.get(g.liar)?.name; G_.liarId = r.players.get(g.liar)?.id; G_.caught = g.caught; G_.tally = Object.fromEntries(Object.entries(g.tally).map(([t, c]) => [r.players.get(t)?.id, c])); }
+  }
+  if (g.id === 'run' && g.prog) {
+    G_.goal = GOAL; G_.top = [...g.prog].sort((a, b) => b[1] - a[1]).slice(0, 8).map(([t, v]) => ({ n: r.players.get(t)?.name || '?', v, team: r.players.get(t)?.team }));
+    G_.finish = g.finish.slice(0, 10).map(t => r.players.get(t)?.name); G_.runners = g.prog.size;
+    if (r.teamMode) G_.tp = teamProg(r, g.prog).map(x => ({ i: x.i, v: x.v }));
+    G_.winTeam = g.winTeam;
+  }
+  if (g.id === 'tug' && g.side) { G_.sideN = g.sideN; G_.sideNames = g.sideNames; G_.pos = g.pull ? tugCalc(r) : 0; G_.win = g.win; G_.pull = g.pull; }
+  if (g.id === 'throw') { G_.round = g.round; G_.rounds = g.rounds; G_.wind = g.wind; G_.throws = (g.throws || []).slice(-40); G_.thrown = g.thrown?.size || 0;
+    if (g.throws) G_.top = g.throws.slice().sort((a, b) => b.s - a.s).slice(0, 5); }
+  if (g.id === 'react') { G_.round = g.round; G_.rounds = g.rounds; G_.top = g.top; G_.done = g.res?.size || 0; G_.fouls = g.fouls?.size || 0; G_.last = g.last; }
+  if (g.id === 'draw') { G_.exclude = g.exclude; G_.names = g.names; G_.wname = g.phase === 'won' || g.phase === 'spin' ? g.wname : undefined; G_.pool = connected(r).filter(p => !(g.exclude && r.winners.has(p.token))).length; }
+  v.game = G_; return v;
+}
+function rankOf(r, p) {
+  if (r._rv !== r.plVer) { r._rv = r.plVer; r._ranks = new Map([...r.players.values()].sort((a, b) => b.score - a.score).map((x, i) => [x.token, i + 1])); }
+  return r._ranks.get(p.token) || r.players.size;
+}
+function playerView(r, p) {
+  const g = r.game, ts = r.teamMode ? teamScores(r) : null;
+  const v = { now: now(), pin: r.pin, name: p.name, id: p.id, score: p.score, rank: rankOf(r, p), total: r.players.size, team: r.teamMode ? { i: p.team, n: r.teamNames[p.team], s: ts[p.team]?.s } : null };
+  if (!g) return v;
+  const G_ = { id: g.id, name: g.name, phase: g.phase, endsAt: g.endsAt, i: g.i, n: g.n, gain: g.gain.get(p.token) || 0 };
+  if (GAMES[g.id].type === 'q' && g.items && g.i >= 0 && g.i < g.n) {
+    const it = g.items[g.i], a = g.answers.get(p.token);
+    G_.my = a ? { v: a.v, ok: a.ok, tries: a.tries, pts: a.pts, last: a.guesses?.at(-1) } : null;
+    if (g.id === 'quiz') { G_.q = it.q; G_.c = it.c; if (g.phase === 'rev') G_.a = it.a; }
+    if (g.id === 'ox') { G_.q = it.q; G_.alive = g.alive.has(p.token); if (g.phase === 'rev') G_.a = it.a; }
+    if (g.id === 'bal') { G_.A = it.a; G_.B = it.b; }
+    if (g.id === 'cho') { G_.q = chosung(it.a); G_.h = it.h; if (g.phase === 'rev') G_.a = it.a; }
+    if (g.id === 'emo') { G_.q = it.e; G_.len = [...it.a.replace(/\s/g, '')].length; if (g.phase === 'rev') G_.a = it.a; }
+  }
+  if (g.id === 'ox' && g.phase === 'end') G_.alive = g.alive.has(p.token);
+  if (g.id === 'liar' && g.stage) {
+    G_.onStage = g.stage.includes(p.token); G_.cat = g.cat;
+    if (G_.onStage) G_.word = p.token === g.liar ? null : g.word;
+    G_.stage = g.stage.filter(t => t !== p.token).map(t => ({ id: r.players.get(t)?.id, n: r.players.get(t)?.name || '?' }));
+    const mv = g.votes.get(p.token); G_.myVote = mv ? r.players.get(mv)?.id : null;
+    if (g.phase === 'rev') { G_.liar = r.players.get(g.liar)?.name; G_.wordRev = g.word; G_.caught = g.caught; G_.iAmLiar = p.token === g.liar; }
+  }
+  if (g.id === 'run') { G_.goal = GOAL; G_.prog = g.prog?.get(p.token) || 0; G_.place = g.finish ? g.finish.indexOf(p.token) + 1 : 0; G_.in = !!g.prog?.has(p.token); }
+  if (g.id === 'tug' && g.side) { G_.side = g.side.get(p.token); G_.sideNames = g.sideNames; G_.win = g.win; }
+  if (g.id === 'throw') { G_.round = g.round; G_.rounds = g.rounds; G_.wind = g.wind; G_.thrown = !!g.thrown?.has(p.token); G_.mine = (g.throws || []).find(t => t.tok === p.token)?.s; G_.total = g.total?.get(p.token) || 0; }
+  if (g.id === 'react') { G_.round = g.round; G_.rounds = g.rounds; G_.mine = g.res?.get(p.token); G_.foul = g.fouls?.has(p.token); G_.best = g.best?.get(p.token); }
+  if (g.id === 'draw') { G_.won = g.phase === 'won' && g.winner === p.token; G_.wname = g.phase === 'won' ? g.wname : null; }
+  v.game = G_; return v;
+}
+
+/* ---------------- broadcast loop ---------------- */
+setInterval(() => {
+  for (const r of rooms.values()) {
+    const live = r.game && (r.game.phase === 'go' || r.game.phase === 'q' || r.game.phase === 'vote');
+    if (r.dirtyH || (live && r.dirtyLive)) { io.to('h:' + r.pin).emit('h', hostView(r)); r.dirtyH = false; r.dirtyLive = false; }
+    if (r.dirtyP) { r.dirtyP = false; for (const p of r.players.values()) if (p.sid) io.to(p.sid).emit('p', playerView(r, p)); }
+    else if (r.dirtyMe) { for (const tok of r.dirtyMe) { const p = r.players.get(tok); if (p?.sid) io.to(p.sid).emit('p', playerView(r, p)); } }
+    r.dirtyMe = null;
+  }
+}, 150);
+const markMe = (r, p) => { (r.dirtyMe ||= new Set()).add(p.token); r.dirtyLive = true; };
+
+/* ---------------- sockets ---------------- */
+io.on('connection', sock => {
+  let bucket = 40, lastRefill = now();
+  const ok = () => { const t = now(); bucket = Math.min(40, bucket + (t - lastRefill) / 1000 * 25); lastRefill = t; if (bucket < 1) return false; bucket--; return true; };
+  const room = () => rooms.get(sock.data.pin);
+
+  sock.on('host:create', (m, cb) => {
+    if (!ok() || typeof cb !== 'function') return;
+    const r = makeRoom(); sock.data.pin = r.pin; sock.data.host = true; sock.join('h:' + r.pin);
+    cb({ pin: r.pin, hostToken: r.hostToken }); sock.emit('h', hostView(r, true)); saveSoon();
+  });
+  sock.on('host:resume', (m, cb) => {
+    if (!ok() || typeof cb !== 'function') return;
+    const r = rooms.get(String(m?.pin)); if (!r || r.hostToken !== m?.hostToken) return cb({ ok: false });
+    sock.data.pin = r.pin; sock.data.host = true; sock.join('h:' + r.pin); cb({ ok: true }); sock.emit('h', hostView(r, true));
+  });
+  sock.on('host', (m, cb) => {
+    const r = room(); if (!r || !sock.data.host || !m || !ok()) return;
+    let err = null; try { err = hostAction(r, m, sock); } catch (e) { console.error(e); err = '처리 중 오류가 났어요.'; }
+    touch(r); if (typeof cb === 'function') cb({ err });
+    if (m.a === 'pack' || m.a === 'packReset' || m.a === 'start') sock.emit('h', hostView(r, true));
+  });
+
+  sock.on('join', (m, cb) => {
+    if (!ok() || typeof cb !== 'function') return;
+    const r = rooms.get(String(m?.pin || '').trim()); if (!r) return cb({ err: '방 번호를 찾을 수 없어요.' });
+    let p = m.token && r.players.get(String(m.token));
+    if (!p) {
+      if (r.locked) return cb({ err: '입장이 마감되었어요.' });
+      if (r.players.size >= MAX_PLAYERS) return cb({ err: '인원이 가득 찼어요.' });
+      let name = clip(m.name, 12); if (!name) return cb({ err: '닉네임을 입력해 주세요.' });
+      const names = new Set([...r.players.values()].map(x => x.name)); let k = 2, base = name; while (names.has(name)) name = base + k++;
+      p = { token: rid(16), id: rid(6), name, team: assignTeam(r), score: 0, sid: null, joined: now() }; r.players.set(p.token, p);
+    }
+    if (p.sid && p.sid !== sock.id) io.to(p.sid).emit('replaced');
+    p.sid = sock.id; sock.data.pin = r.pin; sock.data.tok = p.token; r.plVer++;
+    cb({ token: p.token, pin: r.pin, name: p.name }); touch(r);
+  });
+  const me = () => { const r = room(); const p = r && r.players.get(sock.data.tok); return p && p.sid === sock.id ? [r, p] : []; };
+  sock.on('ans', v => { if (!ok()) return; const [r, p] = me(); if (!p || !r.game || GAMES[r.game.id].type !== 'q') return; qAnswer(r, p, v); markMe(r, p); });
+  sock.on('vote', id => { if (!ok()) return; const [r, p] = me(); const g = r?.game; if (!p || g?.id !== 'liar' || g.phase !== 'vote') return; const t = g.stage.find(t => r.players.get(t)?.id === id && t !== p.token); if (t) { g.votes.set(p.token, t); markMe(r, p); } });
+  sock.on('step', n => { if (!ok()) return; const [r, p] = me(); const g = r?.game; if (!p || g?.id !== 'run' || g.phase !== 'go') return;
+    if (!g.prog.has(p.token)) g.prog.set(p.token, 0); const cur = g.prog.get(p.token); if (cur >= GOAL) return;
+    const v = Math.min(GOAL, cur + limit(g, p.token, n, 14)); g.prog.set(p.token, v);
+    if (v >= GOAL) { g.finish.push(p.token); markMe(r, p); const on = connected(r).length; if (g.finish.length >= Math.min(on, g.prog.size)) setTimer(r, 1500, () => runEnd(r)); }
+    r.dirtyLive = true; });
+  sock.on('tap', n => { if (!ok()) return; const [r, p] = me(); const g = r?.game; if (!p || g?.id !== 'tug' || g.phase !== 'go') return;
+    let s = g.side.get(p.token); if (s === undefined) { s = g.sideN[0] <= g.sideN[1] ? 0 : 1; g.side.set(p.token, s); g.sideN[s]++; }
+    g.pull[s] += limit(g, p.token, n, 15); if (Math.abs(tugCalc(r)) >= 70) setTimer(r, 0, () => tugEnd(r)); r.dirtyLive = true; });
+  sock.on('throw', m => { if (!ok()) return; const [r, p] = me(); const g = r?.game; if (!p || g?.id !== 'throw' || g.phase !== 'go' || g.thrown.has(p.token)) return;
+    const pw = Math.max(0, Math.min(1, +m?.p || 0)), an = Math.max(-1, Math.min(1, +m?.a || 0));
+    const y = pw * 100, x = an * 40 + g.wind * 18 * pw, err = Math.hypot(x, y - 70), s = Math.max(0, Math.round(100 - err * 2.2));
+    g.thrown.add(p.token); g.throws.push({ tok: p.token, n: p.name, team: p.team, x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10, s });
+    g.total.set(p.token, (g.total.get(p.token) || 0) + s); award(r, p, s * 3); markMe(r, p);
+    if (g.thrown.size >= connected(r).length) setTimer(r, 1500, () => throwEnd(r)); });
+  sock.on('react', m => { if (!ok()) return; const [r, p] = me(); const g = r?.game; if (!p || g?.id !== 'react') return;
+    if (g.phase === 'wait') { g.fouls.add(p.token); markMe(r, p); return; }
+    if (g.phase !== 'go' || g.res.has(p.token) || g.fouls.has(p.token)) return;
+    const ms = Math.round(+m?.ms); if (!(ms >= 80 && ms <= 3000)) return; // 80ms 미만은 사람이 낼 수 없는 기록
+    g.res.set(p.token, ms); markMe(r, p); if (g.res.size + g.fouls.size >= connected(r).length) setTimer(r, 600, () => reactEnd(r)); });
+
+  sock.on('disconnect', () => {
+    const r = room(); if (!r) return;
+    const p = sock.data.tok && r.players.get(sock.data.tok); if (p && p.sid === sock.id) { p.sid = null; r.plVer++; r.dirtyH = true; }
+  });
+});
+
+/* ---------------- persistence (점수·명단·문제를 재시작 후에도 복구) ---------------- */
+let saveT = null;
+function saveSoon() { if (saveT) return; saveT = setTimeout(save, 3000); }
+function save() {
+  saveT = null;
+  try {
+    fs.mkdirSync(DATA, { recursive: true });
+    const data = [...rooms.values()].map(r => ({ pin: r.pin, hostToken: r.hostToken, created: r.created, last: r.last, locked: r.locked, teamMode: r.teamMode, teamCount: r.teamCount, teamNames: r.teamNames, packs: r.packs, winners: [...r.winners], players: [...r.players.values()].map(p => ({ token: p.token, id: p.id, name: p.name, team: p.team, score: p.score, joined: p.joined })) }));
+    fs.writeFileSync(path.join(DATA, 'rooms.tmp'), JSON.stringify(data)); fs.renameSync(path.join(DATA, 'rooms.tmp'), path.join(DATA, 'rooms.json'));
+  } catch (e) { console.error('save failed', e.message); }
+}
+function load() {
+  try {
+    const data = JSON.parse(fs.readFileSync(path.join(DATA, 'rooms.json'), 'utf8'));
+    for (const d of data) { if (now() - d.last > ROOM_TTL) continue; const r = { ...d, packs: { ...DEF, ...d.packs }, winners: new Set(d.winners), players: new Map(d.players.map(p => [p.token, { ...p, sid: null }])), game: null, plVer: 1, sent: {} }; rooms.set(r.pin, r); }
+    console.log('restored rooms:', rooms.size);
+  } catch (e) { /* first boot */ }
+}
+setInterval(() => { for (const [pin, r] of rooms) if (now() - r.last > ROOM_TTL && !connected(r).length) rooms.delete(pin); }, 600e3);
+for (const s of ['SIGTERM', 'SIGINT']) process.on(s, () => { save(); process.exit(0); });
+
+load();
+srv.listen(PORT, () => console.log(`한판 스테이지 LIVE on :${PORT}  (host: /host, players: /)  AI: ${anthropic ? 'on' : 'off'}`));
+module.exports = { srv };
