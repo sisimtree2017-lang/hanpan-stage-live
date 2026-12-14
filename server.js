@@ -26,7 +26,7 @@ app.get('/qr.svg', async (q, r) => {
   const pin = String(q.query.pin || '').replace(/\D/g, '').slice(0, 6);
   const proto = (q.headers['x-forwarded-proto'] || q.protocol || 'http').split(',')[0];
   const url = `${proto}://${q.headers.host}/?pin=${pin}`;
-  try { r.type('image/svg+xml').send(await QRCode.toString(url, { type: 'svg', margin: 1, errorCorrectionLevel: 'M', color: { dark: '#0a1d73', light: '#ffffff' } })); }
+  try { r.type('image/svg+xml').send(await QRCode.toString(url, { type: 'svg', margin: 1, errorCorrectionLevel: 'M', color: { dark: '#1b1822', light: '#00000000' } })); }
   catch (e) { r.status(500).end(); }
 });
 

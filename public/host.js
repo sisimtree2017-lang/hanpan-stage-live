@@ -34,7 +34,7 @@ $('#bSnd').onclick = () => { sound = !sound; store.set('sound', sound); $('#bSnd
 let tt; const toast = m => { const e = $('#toast'); e.textContent = m; e.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => e.classList.remove('on'), 2400); };
 
 /* ---------- confetti ---------- */
-const fx = $('#fx'), fc = fx.getContext('2d'); let parts = [], fxOn = false; const COL = ['#ff5a4e', '#ffd84a', '#3ee0b0', '#ff8ad8', '#7fd1ff', '#b99bff'];
+const fx = $('#fx'), fc = fx.getContext('2d'); let parts = [], fxOn = false; const COL = ['#f0d9a8', '#d9b77e', '#a9834a', '#f3eee4', '#c9a26a', '#e8d3a6'];
 function confetti(n) { if (matchMedia('(prefers-reduced-motion: reduce)').matches) return; fx.width = innerWidth; fx.height = innerHeight; for (let i = 0; i < n; i++) parts.push({ x: innerWidth / 2 + (Math.random() - .5) * innerWidth * .7, y: innerHeight * .3, vx: (Math.random() - .5) * 16, vy: -Math.random() * 16 - 4, r: Math.random() * 6 + 4, c: COL[i % 6], a: Math.random() * 6, l: 170 }); if (!fxOn) { fxOn = true; requestAnimationFrame(step); } }
 function step() { fc.clearRect(0, 0, fx.width, fx.height); parts = parts.filter(p => p.l-- > 0 && p.y < fx.height + 20); for (const p of parts) { p.vy += .45; p.vx *= .99; p.x += p.vx; p.y += p.vy; p.a += .2; fc.save(); fc.translate(p.x, p.y); fc.rotate(p.a); fc.fillStyle = p.c; fc.fillRect(-p.r, -p.r / 2, p.r * 2, p.r); fc.restore(); } if (parts.length) requestAnimationFrame(step); else { fxOn = false; fc.clearRect(0, 0, fx.width, fx.height); } }
 
@@ -80,7 +80,7 @@ function timerLoop() {
   requestAnimationFrame(timerLoop);
 }
 requestAnimationFrame(timerLoop);
-const timer = total => `<div class="timer" id="tm" data-total="${total}"><svg viewBox="0 0 86 86"><circle cx="43" cy="43" r="38" fill="none" stroke="rgba(255,255,255,.15)" stroke-width="8"/><circle id="tmc" cx="43" cy="43" r="38" fill="none" stroke="var(--sun)" stroke-width="8" stroke-linecap="round" stroke-dasharray="238.8"/></svg><span>-</span></div>`;
+const timer = total => `<div class="timer" id="tm" data-total="${total}"><svg viewBox="0 0 86 86"><circle cx="43" cy="43" r="38" fill="none" stroke="rgba(255,255,255,.08)" stroke-width="3"/><circle id="tmc" cx="43" cy="43" r="38" fill="none" stroke="var(--sun)" stroke-width="3" stroke-linecap="round" stroke-dasharray="238.8"/></svg><span>-</span></div>`;
 
 /* ---------- render ---------- */
 const app = $('#app'); let lastHTML = '';
@@ -99,8 +99,8 @@ function render() {
 function crowd() {
   const on = players.filter(p => p.on);
   if (!on.length) return `<p class="mute" style="font-size:20px">아직 아무도 없어요. 휴대폰 카메라로 QR을 찍으면 바로 들어옵니다.</p>`;
-  if (S.teamMode) return `<div style="display:grid;grid-template-columns:repeat(${Math.min(4, S.teamCount)},minmax(0,1fr));gap:12px;width:100%">${S.teamNames.map((n, i) => { const m = on.filter(p => p.t === i); return `<div style="background:rgba(0,0,0,.2);border-radius:18px;padding:12px;border-top:8px solid ${TC(i)}"><h3 style="font-size:24px;color:${TC(i)}">${esc(n)} <small class="mute" style="font:700 15px 'Noto Sans KR'">${m.length}명</small></h3><div class="crowd" style="min-height:0;margin-top:8px">${m.slice(0, 60).map(p => `<span class="chip" style="--c:${TC(i)};--fc:#111">${esc(p.n)}</span>`).join('')}${m.length > 60 ? `<span class="chip">+${m.length - 60}</span>` : ''}</div></div>`; }).join('')}</div>`;
-  return `<div class="crowd">${on.slice(-150).map(p => `<span class="chip" style="--c:${TC(p.t)};--fc:#111">${esc(p.n)}</span>`).join('')}${on.length > 150 ? `<span class="chip">외 ${on.length - 150}명</span>` : ''}</div>`;
+  if (S.teamMode) return `<div style="display:grid;grid-template-columns:repeat(${Math.min(4, S.teamCount)},minmax(0,1fr));gap:12px;width:100%">${S.teamNames.map((n, i) => { const m = on.filter(p => p.t === i); return `<div style="background:rgba(0,0,0,.2);border-radius:18px;padding:12px;border-top:8px solid ${TC(i)}"><h3 style="font-size:24px;color:${TC(i)}">${esc(n)} <small class="mute" style="font:700 15px 'IBM Plex Sans KR'">${m.length}명</small></h3><div class="crowd" style="min-height:0;margin-top:8px">${m.slice(0, 60).map(p => `<span class="chip" style="--c:${TC(i)};--fc:#111">${esc(p.n)}</span>`).join('')}${m.length > 60 ? `<span class="chip">+${m.length - 60}</span>` : ''}</div></div>`; }).join('')}</div>`;
+  return `<div class="crowd">${on.slice(-150).map(p => `<span class="chip">${esc(p.n)}</span>`).join('')}${on.length > 150 ? `<span class="chip">외 ${on.length - 150}명</span>` : ''}</div>`;
 }
 function lobby() {
   return `<div class="lobby"><div class="join"><img src="/qr.svg?pin=${S.pin}" alt="참여용 QR 코드"><div class="u">${esc(location.host)}</div><div class="p">${S.pin}</div><div style="font-weight:700">카메라로 QR을 찍거나, 주소에 들어가 PIN을 입력하세요</div></div>
@@ -184,8 +184,8 @@ function stage(g) {
       if (g.phase === 'intro') body = `<div class="q">눈덩이 던지기</div><p class="mute" style="font-size:22px">휴대폰의 눈덩이를 위로 휙 쓸어 올리세요. 세게 쓸수록 멀리, 비스듬히 쓸면 옆으로 날아갑니다. 바람도 계산하세요! 라운드마다 한 번, 3라운드.</p>`;
       else { const w = g.wind || 0;
         body = `<div class="row" style="justify-content:center"><span class="pill" style="font-size:20px">바람 ${w === 0 ? '없음' : (w > 0 ? '→ 오른쪽 ' : '← 왼쪽 ') + Math.abs(w * 10).toFixed(0)}</span><span class="pill" style="font-size:20px">${g.thrown}명 던짐</span></div>
-        <svg class="field" viewBox="-100 -12 200 120" preserveAspectRatio="xMidYMid meet"><g transform="translate(0,105) scale(1,-1)"><line x1="-100" y1="0" x2="100" y2="0" stroke="#0a1d73" stroke-width=".6" stroke-dasharray="2 2"/>${[22, 16, 10, 4.5].map((r, i) => `<circle cx="0" cy="70" r="${r}" fill="${['#ffffff', '#ff5a4e', '#ffffff', '#ff5a4e'][i]}" stroke="#0a1d73" stroke-width=".4"/>`).join('')}<circle cx="0" cy="70" r="1.8" fill="#ffd84a"/>
-        ${(g.throws || []).map(t => `<g class="ball"><circle cx="${t.x}" cy="${Math.min(112, t.y)}" r="2.6" fill="#fff" stroke="${S.teamMode ? ['#ff5a4e', '#e0a800', '#1fae84', '#e04fb4', '#1f8fd6', '#8a5cff', '#e07a1f', '#8aa31a'][t.team % 8] : '#0a1d73'}" stroke-width=".8"/></g>`).join('')}</g>
+        <svg class="field" viewBox="-100 -12 200 120" preserveAspectRatio="xMidYMid meet"><g transform="translate(0,105) scale(1,-1)"><line x1="-100" y1="0" x2="100" y2="0" stroke="#1b1822" stroke-width=".6" stroke-dasharray="2 2"/>${[22, 16, 10, 4.5].map((r, i) => `<circle cx="0" cy="70" r="${r}" fill="${['#ffffff', '#c4574a', '#ffffff', '#c4574a'][i]}" stroke="#1b1822" stroke-width=".4"/>`).join('')}<circle cx="0" cy="70" r="1.8" fill="#d9b77e"/>
+        ${(g.throws || []).map(t => `<g class="ball"><circle cx="${t.x}" cy="${Math.min(112, t.y)}" r="2.6" fill="#fff" stroke="${S.teamMode ? ['#c4574a', '#e0a800', '#1fae84', '#e04fb4', '#1f8fd6', '#8a5cff', '#e07a1f', '#8aa31a'][t.team % 8] : '#1b1822'}" stroke-width=".8"/></g>`).join('')}</g>
         ${(g.throws || []).slice(-8).map(t => `<text x="${t.x + 3}" y="${105 - Math.min(112, t.y) + 1}">${esc(t.n)} ${t.s}</text>`).join('')}</svg>
         ${g.phase !== 'go' ? `<div class="row" style="justify-content:center">${(g.top || []).map((x, i) => `<span class="pill">${i + 1}. ${esc(x.n)} ${x.s}점</span>`).join('')}</div>` : ''}`; }
       break; }
@@ -246,7 +246,7 @@ function awardView() {
   const teams = S.teams ? S.teams.slice().sort((a, b) => b.s - a.s) : null;
   return `<section style="display:flex;flex-direction:column;flex:1"><div class="bar"><button class="ghost" data-a="back">← 돌아가기</button><h2>오늘의 시상식</h2></div><div class="screen">
   ${teams ? `<div class="q">우승 ${esc(teams[0].n)} 팀!</div>` : `<div class="q">${r[0] ? esc(r[0].n) + ' 우승!' : ''}</div>`}
-  <div class="podium">${ord.map(p => { const k = r.indexOf(p); return `<div class="pd" style="--c:${k === 0 ? 'var(--sun)' : k === 1 ? '#e6ecff' : 'var(--t6)'}"><div class="tn">${esc(p.n)}</div><div class="ts">${p.s}점</div><div class="blk" style="height:${h[k]};animation-delay:${(2 - k) * .5}s">${k + 1}</div></div>`; }).join('')}</div>
+  <div class="podium">${ord.map(p => { const k = r.indexOf(p); return `<div class="pd" style="--c:${k === 0 ? 'var(--sun)' : k === 1 ? '#d7d3cc' : 'var(--t6)'}"><div class="tn">${esc(p.n)}</div><div class="ts">${p.s}점</div><div class="blk" style="height:${h[k]};animation-delay:${(2 - k) * .5}s">${k + 1}</div></div>`; }).join('')}</div>
   ${teams ? `<div class="row" style="justify-content:center">${teams.map((t, i) => `<span class="pill" style="font-size:20px">${i + 1}위 ${esc(t.n)} ${t.s}점</span>`).join('')}</div>` : ''}
   </div><div class="ctrl"><button class="pri" data-a="cele">축하 한 번 더</button></div></section>`;
 }

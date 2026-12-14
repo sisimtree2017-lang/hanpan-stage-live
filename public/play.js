@@ -21,7 +21,7 @@ sock.on('replaced', () => { app.innerHTML = `<div class="card center"><h1>다른
 
 function joinForm(err) {
   $('#top').hidden = true; key = '';
-  app.innerHTML = `<div class="card center" style="gap:6px"><div class="disp" style="font-size:40px">한판 스테이지</div><p class="mute" style="margin:0">큰 화면의 PIN과 닉네임을 넣고 입장하세요</p></div>
+  app.innerHTML = `<div class="card center" style="gap:6px"><div style="font:500 11px 'IBM Plex Sans KR';letter-spacing:.32em;color:var(--sun)">LIVE PARTY STAGE</div><div class="disp" style="font-size:38px">한판 스테이지</div><p class="mute" style="margin:0">큰 화면의 PIN과 닉네임을 넣고 입장하세요</p></div>
   <form class="card" id="jf"><label class="note" for="jp">PIN</label><input id="jp" class="code" inputmode="numeric" maxlength="6" autocomplete="off" value="${esc(pin)}" placeholder="0000">
   <label class="note" for="jn">닉네임</label><input id="jn" maxlength="12" autocomplete="nickname" value="${esc(ls.get('name') || '')}" placeholder="예: 기획팀 김하늘" style="font-size:20px">
   ${err ? `<p class="no" style="margin:0;font-weight:700">${esc(err)}</p>` : ''}<button class="pri" style="min-height:60px;font-size:22px">입장하기</button></form>`;
@@ -78,7 +78,7 @@ R.quiz = g => {
   if (g.phase === 'q') {
     if (g.my) { app.innerHTML = head('제출 완료!', `${g.i + 1}번 문제`) + waitCard(`${g.my.v}번 선택`, '정답 공개를 기다려 주세요'); return; }
     app.innerHTML = `<div class="row" style="justify-content:space-between"><span class="pill">${g.i + 1} / ${g.n}</span>${timerPill()}</div><div class="card" style="padding:14px;font-weight:700;font-size:18px">${esc(g.q)}</div>
-    <div class="grid4">${g.c.map((c, k) => `<button class="pad" data-v="${k + 1}" style="background:${['var(--t0)', 'var(--t1)', 'var(--t2)', 'var(--t4)'][k]}"><i>${k + 1}</i>${esc(c)}</button>`).join('')}</div>`;
+    <div class="grid4">${g.c.map((c, k) => `<button class="pad" data-v="${k + 1}" style="--c:${['var(--t0)', 'var(--t1)', 'var(--t2)', 'var(--t4)'][k]}"><i>${k + 1}</i>${esc(c)}</button>`).join('')}</div>`;
     app.querySelectorAll('[data-v]').forEach(b => b.onclick = () => { buzz(20); sock.emit('ans', +b.dataset.v); b.classList.add('sel'); });
   } else { const ok = g.my && g.my.v === g.a; app.innerHTML = result(ok, g.my?.pts, '정답!', g.my ? '땡!' : '시간 초과') + `<div class="card center"><p class="mute" style="margin:0">정답은 ${g.a}번 · ${esc(g.c[g.a - 1])}</p></div>`; if (ok) buzz([30, 50, 30]); }
 };
@@ -86,13 +86,13 @@ R.ox = g => {
   if (!g.alive && g.phase === 'q') { app.innerHTML = waitCard('탈락했어요', '관전하며 응원해 주세요!'); return; }
   if (g.phase === 'q') {
     app.innerHTML = `<div class="row" style="justify-content:space-between"><span class="pill">${g.i + 1} / ${g.n}</span>${timerPill()}</div><div class="card" style="padding:14px;font-weight:700;font-size:19px">${esc(g.q)}</div>
-    <div class="ox2"><button data-v="O" class="${g.my?.v === 'O' ? 'sel' : ''}" style="background:var(--mint);${g.my?.v === 'O' ? 'outline:6px solid #fff' : ''}">O</button><button data-v="X" style="background:var(--hot);${g.my?.v === 'X' ? 'outline:6px solid #fff' : ''}">X</button></div><p class="note" style="text-align:center">마감 전까지 바꿀 수 있어요</p>`;
+    <div class="ox2"><button data-v="O" class="${g.my?.v === 'O' ? 'sel' : ''}" style="background:var(--mint);${g.my?.v === 'O' ? 'box-shadow:0 0 0 3px #f3eee4' : ''}">O</button><button data-v="X" style="background:var(--hot);${g.my?.v === 'X' ? 'box-shadow:0 0 0 3px #f3eee4' : ''}">X</button></div><p class="note" style="text-align:center">마감 전까지 바꿀 수 있어요</p>`;
     app.querySelectorAll('[data-v]').forEach(b => b.onclick = () => { buzz(20); sock.emit('ans', b.dataset.v); });
   } else { const ok = g.my && g.my.v === g.a; app.innerHTML = g.alive ? result(true, g.my?.pts, '생존!', '') : result(false, 0, '', g.my ? '탈락!' : '시간 초과 탈락'); }
 };
 R.bal = g => {
   app.innerHTML = `<div class="row" style="justify-content:space-between"><span class="pill">${g.i + 1} / ${g.n}</span>${g.phase === 'q' ? timerPill() : ''}</div>
-  <div class="ox2"><button data-v="A" class="pad" style="background:var(--hot);color:#fff;font-size:24px;${g.my?.v === 'A' ? 'outline:6px solid #fff' : ''}" ${g.phase !== 'q' ? 'disabled' : ''}>${esc(g.A)}</button><button data-v="B" class="pad" style="background:var(--sky);color:#fff;font-size:24px;${g.my?.v === 'B' ? 'outline:6px solid #fff' : ''}" ${g.phase !== 'q' ? 'disabled' : ''}>${esc(g.B)}</button></div>
+  <div class="ox2"><button data-v="A" class="pad" style="background:var(--hot);color:#fff;font-size:24px;${g.my?.v === 'A' ? 'box-shadow:0 0 0 3px #f3eee4' : ''}" ${g.phase !== 'q' ? 'disabled' : ''}>${esc(g.A)}</button><button data-v="B" class="pad" style="background:var(--sky);color:#fff;font-size:24px;${g.my?.v === 'B' ? 'box-shadow:0 0 0 3px #f3eee4' : ''}" ${g.phase !== 'q' ? 'disabled' : ''}>${esc(g.B)}</button></div>
   <p class="note" style="text-align:center">${g.phase === 'q' ? '마감 전까지 바꿀 수 있어요' : g.my ? `+${g.my.pts || 0}점` : '투표하지 않았어요'}</p>`;
   app.querySelectorAll('[data-v]').forEach(b => b.onclick = () => { buzz(20); sock.emit('ans', b.dataset.v); });
 };
@@ -112,13 +112,13 @@ R.liar = g => {
   if (g.phase === 'setup') { app.innerHTML = waitCard('무대 추첨 중…', '뽑히면 이 화면에 제시어가 떠요'); return; }
   if (g.phase === 'show' || g.phase === 'vote') {
     let top = '';
-    if (g.onStage) top = `<div class="secret" id="sec"><div class="note" style="color:#0a1d73">카테고리: ${esc(g.cat)}</div><div class="mid">눌러서 확인 (다른 사람이 못 보게!)</div></div>`;
+    if (g.onStage) top = `<div class="secret" id="sec"><div class="note" style="color:#1b1822">카테고리: ${esc(g.cat)}</div><div class="mid">눌러서 확인 (다른 사람이 못 보게!)</div></div>`;
     else top = head(`카테고리: ${esc(g.cat)}`, '객석');
     let vote = '';
     if (g.phase === 'vote') vote = `<div class="card"><div class="mid" style="margin-bottom:10px">라이어는 누구? ${timerPill()}</div><div class="votes">${g.stage.map(p => `<button data-id="${esc(p.id)}" class="${g.myVote === p.id ? 'sel' : ''}">${esc(p.n)}</button>`).join('')}</div></div>`;
     else vote = waitCard(g.onStage ? '무대로 나와 주세요!' : '무대 위 설명을 잘 들어 보세요', g.onStage ? '제시어를 한 마디로 설명하세요. 너무 쉽게 말하면 라이어가 눈치챕니다.' : '투표가 열리면 라이어를 고르세요. 맞히면 +300');
     app.innerHTML = top + vote;
-    const sec = $('#sec'); if (sec) { let shown = false; sec.onclick = () => { shown = !shown; buzz(15); sec.innerHTML = shown ? (g.word ? `<div class="note" style="color:#0a1d73">제시어</div><div class="big">${esc(g.word)}</div><div class="note" style="color:#0a1d73">다시 누르면 가려져요</div>` : `<div class="big" style="color:var(--hot)">당신은 라이어</div><div class="note" style="color:#0a1d73">카테고리: ${esc(g.cat)} · 들키지 마세요</div>`) : `<div class="note" style="color:#0a1d73">카테고리: ${esc(g.cat)}</div><div class="mid">눌러서 확인</div>`; }; }
+    const sec = $('#sec'); if (sec) { let shown = false; sec.onclick = () => { shown = !shown; buzz(15); sec.innerHTML = shown ? (g.word ? `<div class="note" style="color:#1b1822">제시어</div><div class="big">${esc(g.word)}</div><div class="note" style="color:#1b1822">다시 누르면 가려져요</div>` : `<div class="big" style="color:var(--hot)">당신은 라이어</div><div class="note" style="color:#1b1822">카테고리: ${esc(g.cat)} · 들키지 마세요</div>`) : `<div class="note" style="color:#1b1822">카테고리: ${esc(g.cat)}</div><div class="mid">눌러서 확인</div>`; }; }
     app.querySelectorAll('[data-id]').forEach(b => b.onclick = () => { buzz(20); sock.emit('vote', b.dataset.id); });
     return;
   }
