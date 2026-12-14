@@ -355,7 +355,8 @@ function rankOf(r, p) {
 }
 function playerView(r, p) {
   const g = r.game, ts = r.teamMode ? teamScores(r) : null;
-  const v = { now: now(), pin: r.pin, name: p.name, id: p.id, score: p.score, rank: rankOf(r, p), total: r.players.size, team: r.teamMode ? { i: p.team, n: r.teamNames[p.team], s: ts[p.team]?.s } : null };
+  let on = 0; for (const q of r.players.values()) if (q.sid) on++;
+  const v = { now: now(), pin: r.pin, name: p.name, id: p.id, score: p.score, rank: rankOf(r, p), total: r.players.size, on, team: r.teamMode ? { i: p.team, n: r.teamNames[p.team], s: ts[p.team]?.s } : null };
   if (!g) return v;
   const G_ = { id: g.id, name: g.name, phase: g.phase, endsAt: g.endsAt, i: g.i, n: g.n, gain: g.gain.get(p.token) || 0 };
   if (GAMES[g.id].type === 'q' && g.items && g.i >= 0 && g.i < g.n) {
@@ -363,7 +364,7 @@ function playerView(r, p) {
     G_.my = a ? { v: a.v, ok: a.ok, tries: a.tries, pts: a.pts, last: a.guesses?.at(-1) } : null;
     if (g.id === 'quiz') { G_.q = it.q; G_.c = it.c; if (g.phase === 'rev') G_.a = it.a; }
     if (g.id === 'ox') { G_.q = it.q; G_.alive = g.alive.has(p.token); if (g.phase === 'rev') G_.a = it.a; }
-    if (g.id === 'bal') { G_.A = it.a; G_.B = it.b; }
+    if (g.id === 'bal') { G_.A = it.a; G_.B = it.b; if (g.phase === 'rev' && g.dist) G_.dist = g.dist; }
     if (g.id === 'cho') { G_.q = chosung(it.a); G_.h = it.h; if (g.phase === 'rev') G_.a = it.a; }
     if (g.id === 'emo') { G_.q = it.e; G_.len = [...it.a.replace(/\s/g, '')].length; if (g.phase === 'rev') G_.a = it.a; }
   }
@@ -376,7 +377,7 @@ function playerView(r, p) {
     if (g.phase === 'rev') { G_.liar = r.players.get(g.liar)?.name; G_.wordRev = g.word; G_.caught = g.caught; G_.iAmLiar = p.token === g.liar; }
   }
   if (g.id === 'run') { G_.goal = GOAL; G_.prog = g.prog?.get(p.token) || 0; G_.place = g.finish ? g.finish.indexOf(p.token) + 1 : 0; G_.in = !!g.prog?.has(p.token); }
-  if (g.id === 'tug' && g.side) { G_.side = g.side.get(p.token); G_.sideNames = g.sideNames; G_.win = g.win; }
+  if (g.id === 'tug' && g.side) { G_.side = g.side.get(p.token); G_.sideNames = g.sideNames; G_.win = g.win; G_.pos = Math.round((g.pos || 0) * 10) / 10; }
   if (g.id === 'throw') { G_.round = g.round; G_.rounds = g.rounds; G_.wind = g.wind; G_.thrown = !!g.thrown?.has(p.token); G_.mine = (g.throws || []).find(t => t.tok === p.token)?.s; G_.total = g.total?.get(p.token) || 0; }
   if (g.id === 'ten') { G_.round = g.round; G_.rounds = g.rounds; G_.mine = g.res?.get(p.token); if (g.phase === 'rev') { G_.myRank = g.top ? g.top.findIndex(x => x.n === p.name) + 1 : 0; } }
   if (g.id === 'react') { G_.round = g.round; G_.rounds = g.rounds; G_.mine = g.res?.get(p.token); G_.foul = g.fouls?.has(p.token); G_.best = g.best?.get(p.token); }
@@ -444,7 +445,7 @@ io.on('connection', sock => {
     r.dirtyLive = true; });
   sock.on('tap', n => { if (!ok()) return; const [r, p] = me(); const g = r?.game; if (!p || g?.id !== 'tug' || g.phase !== 'go') return;
     let s = g.side.get(p.token); if (s === undefined) { s = g.sideN[0] <= g.sideN[1] ? 0 : 1; g.side.set(p.token, s); g.sideN[s]++; }
-    g.pull[s] += limit(g, p.token, n, 15); if (Math.abs(tugCalc(r)) >= 70) setTimer(r, 0, () => tugEnd(r)); r.dirtyLive = true; });
+    g.pull[s] += limit(g, p.token, n, 15); if (Math.abs(tugCalc(r)) >= 70) setTimer(r, 0, () => tugEnd(r)); r.dirtyLive = true; if (!g.lastP || now() - g.lastP > 450) { g.lastP = now(); r.dirtyP = true; } });
   sock.on('throw', m => { if (!ok()) return; const [r, p] = me(); const g = r?.game; if (!p || g?.id !== 'throw' || g.phase !== 'go' || g.thrown.has(p.token)) return;
     const pw = Math.max(0, Math.min(1, +m?.p || 0)), an = Math.max(-1, Math.min(1, +m?.a || 0));
     const y = pw * 100, x = an * 40 + g.wind * 18 * pw, err = Math.hypot(x, y - 70), s = Math.max(0, Math.round(100 - err * 2.2));
