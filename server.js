@@ -64,7 +64,7 @@ const SEC = { quiz: 15, ox: 10, bal: 12, cho: 25, emo: 25, liarVote: 25, run: 30
 const GAMES = {
   quiz: { name: '스피드 퀴즈', type: 'q' }, ox: { name: 'OX 서바이벌', type: 'q' }, bal: { name: '밸런스 투표', type: 'q' },
   cho: { name: '초성 퀴즈', type: 'q' }, emo: { name: '이모지 퀴즈', type: 'q' }, liar: { name: '라이어 찾기' },
-  run: { name: '달리기 경주' }, throw: { name: '눈덩이 던지기' }, tug: { name: '줄다리기' }, react: { name: '반응속도 대결' }, draw: { name: '경품 추첨' }
+  run: { name: '100m 달리기' }, ten: { name: '10초 맞추기' }, throw: { name: '눈덩이 던지기' }, tug: { name: '단체 줄다리기' }, react: { name: '반응속도 대결' }, draw: { name: '경품 추첨' }
 };
 function setTimer(r, ms, fn) { clearTimeout(r.timer); r.timer = setTimeout(() => { try { fn(); touch(r); } catch (e) { console.error(e); } }, ms); }
 
@@ -81,6 +81,7 @@ function startGame(r, id, opt = {}) {
   if (id === 'liar') { g.cats = parse.liar(r.packs.liar); g.phase = 'setup'; g.stageN = Math.min(6, Math.max(3, +opt.stage || 5)); if (!g.cats.length) { r.game = null; return '라이어 단어가 없습니다.'; } }
   if (id === 'throw') { g.round = 0; g.rounds = 3; g.total = new Map(); }
   if (id === 'react') { g.round = 0; g.rounds = 3; g.best = new Map(); }
+  if (id === 'ten') { g.round = 0; g.rounds = 3; g.sum = new Map(); }
   if (id === 'draw') { g.phase = 'ready'; g.exclude = opt.exclude !== false; }
   return null;
 }
@@ -203,6 +204,25 @@ function reactRound(r) {
   const wait = 2000 + crypto.randomInt(3000);
   setTimer(r, wait, () => { g.phase = 'go'; g.goAt = now(); setTimer(r, 3000, () => reactEnd(r)); });
 }
+// 10초 맞추기: 휴대폰이 신호를 받은 순간부터 직접 잰 시간을 보냄(네트워크 지연과 무관)
+function tenRound(r) {
+  const g = r.game; g.round++; g.res = new Map(); g.phase = 'go'; g.endsAt = now() + 20000;
+  setTimer(r, 20000, () => tenEnd(r));
+}
+function tenEnd(r) {
+  const g = r.game; if (g.phase !== 'go') return; clearTimeout(r.timer); g.phase = 'rev';
+  const rk = [...g.res].sort((a, b) => Math.abs(a[1] - 10000) - Math.abs(b[1] - 10000)); const pts = [500, 400, 300, 250, 200, 150, 120, 100, 80, 60];
+  rk.forEach(([t, ms], i) => { const err = Math.abs(ms - 10000); award(r, r.players.get(t), (pts[i] || 30) + (err <= 50 ? 500 : 0)); g.sum.set(t, (g.sum.get(t) || 0) + err); });
+  g.top = rk.slice(0, 10).map(([t, ms]) => ({ n: r.players.get(t)?.name || '?', ms, team: r.players.get(t)?.team }));
+  g.perfect = rk.filter(([, ms]) => Math.abs(ms - 10000) <= 50).length;
+  if (r.teamMode) {
+    const tm = Array.from({ length: r.teamCount }, (_, i) => ({ i, e: 0, m: 0 }));
+    for (const [t, ms] of g.res) { const p = r.players.get(t); if (p && tm[p.team]) { tm[p.team].e += Math.abs(ms - 10000); tm[p.team].m++; } }
+    g.teams = tm.filter(x => x.m).map(x => ({ i: x.i, avg: Math.round(x.e / x.m) })).sort((a, b) => a.avg - b.avg);
+    if (g.teams[0]) for (const p of r.players.values()) if (p.team === g.teams[0].i && g.res.has(p.token)) award(r, p, 200);
+  }
+  if (g.round >= g.rounds) g.last = true;
+}
 function reactEnd(r) {
   const g = r.game; if (g.phase !== 'go') return; g.phase = 'rev';
   const rk = [...g.res].sort((a, b) => a[1] - b[1]); const pts = [500, 400, 300, 200, 100];
@@ -231,6 +251,7 @@ function hostAction(r, m, sock) {
         } else if (g.phase === 'go') tugEnd(r); else if (g.phase === 'rev') endGame(r);
       }
       else if (g.id === 'throw') { if (g.phase === 'intro' || g.phase === 'rev') throwRound(r); else if (g.phase === 'go') throwEnd(r); }
+      else if (g.id === 'ten') { if (g.phase === 'intro' || (g.phase === 'rev' && !g.last)) tenRound(r); else if (g.phase === 'go') tenEnd(r); else if (g.phase === 'rev') { endGame(r); g.rank = [...g.sum].sort((a, b) => a[1] - b[1]).slice(0, 10).map(([t, e]) => ({ n: r.players.get(t)?.name || '?', s: '오차 합 ' + (e / 1000).toFixed(2) + '초', team: r.players.get(t)?.team })); } }
       else if (g.id === 'react') { if (g.phase === 'intro' || (g.phase === 'rev' && !g.last)) reactRound(r); else if (g.phase === 'rev') { endGame(r); g.rank = [...g.best].sort((a, b) => a[1] - b[1]).slice(0, 10).map(([t, ms]) => ({ n: r.players.get(t)?.name || '?', s: ms + 'ms', team: r.players.get(t)?.team })); } }
       break;
     case 'reveal': if (g && GAMES[g.id].type === 'q') reveal(r); break;
@@ -323,6 +344,7 @@ function hostView(r, full) {
   if (g.id === 'tug' && g.side) { G_.sideN = g.sideN; G_.sideNames = g.sideNames; G_.pos = g.pull ? tugCalc(r) : 0; G_.win = g.win; G_.pull = g.pull; }
   if (g.id === 'throw') { G_.round = g.round; G_.rounds = g.rounds; G_.wind = g.wind; G_.throws = (g.throws || []).slice(-40); G_.thrown = g.thrown?.size || 0;
     if (g.throws) G_.top = g.throws.slice().sort((a, b) => b.s - a.s).slice(0, 5); }
+  if (g.id === 'ten') { G_.round = g.round; G_.rounds = g.rounds; G_.top = g.top; G_.done = g.res?.size || 0; G_.last = g.last; G_.teams = g.teams; G_.perfect = g.perfect; }
   if (g.id === 'react') { G_.round = g.round; G_.rounds = g.rounds; G_.top = g.top; G_.done = g.res?.size || 0; G_.fouls = g.fouls?.size || 0; G_.last = g.last; }
   if (g.id === 'draw') { G_.exclude = g.exclude; G_.names = g.names; G_.wname = g.phase === 'won' || g.phase === 'spin' ? g.wname : undefined; G_.pool = connected(r).filter(p => !(g.exclude && r.winners.has(p.token))).length; }
   v.game = G_; return v;
@@ -356,6 +378,7 @@ function playerView(r, p) {
   if (g.id === 'run') { G_.goal = GOAL; G_.prog = g.prog?.get(p.token) || 0; G_.place = g.finish ? g.finish.indexOf(p.token) + 1 : 0; G_.in = !!g.prog?.has(p.token); }
   if (g.id === 'tug' && g.side) { G_.side = g.side.get(p.token); G_.sideNames = g.sideNames; G_.win = g.win; }
   if (g.id === 'throw') { G_.round = g.round; G_.rounds = g.rounds; G_.wind = g.wind; G_.thrown = !!g.thrown?.has(p.token); G_.mine = (g.throws || []).find(t => t.tok === p.token)?.s; G_.total = g.total?.get(p.token) || 0; }
+  if (g.id === 'ten') { G_.round = g.round; G_.rounds = g.rounds; G_.mine = g.res?.get(p.token); if (g.phase === 'rev') { G_.myRank = g.top ? g.top.findIndex(x => x.n === p.name) + 1 : 0; } }
   if (g.id === 'react') { G_.round = g.round; G_.rounds = g.rounds; G_.mine = g.res?.get(p.token); G_.foul = g.fouls?.has(p.token); G_.best = g.best?.get(p.token); }
   if (g.id === 'draw') { G_.won = g.phase === 'won' && g.winner === p.token; G_.wname = g.phase === 'won' ? g.wname : null; }
   v.game = G_; return v;
@@ -428,6 +451,9 @@ io.on('connection', sock => {
     g.thrown.add(p.token); g.throws.push({ tok: p.token, n: p.name, team: p.team, x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10, s });
     g.total.set(p.token, (g.total.get(p.token) || 0) + s); award(r, p, s * 3); markMe(r, p);
     if (g.thrown.size >= connected(r).length) setTimer(r, 1500, () => throwEnd(r)); });
+  sock.on('ten', m => { if (!ok()) return; const [r, p] = me(); const g = r?.game; if (!p || g?.id !== 'ten' || g.phase !== 'go' || g.res.has(p.token)) return;
+    const ms = Math.round(+m?.ms); if (!(ms >= 1000 && ms <= 20000)) return;
+    g.res.set(p.token, ms); markMe(r, p); r.dirtyLive = true; if (g.res.size >= connected(r).length) setTimer(r, 1200, () => tenEnd(r)); });
   sock.on('react', m => { if (!ok()) return; const [r, p] = me(); const g = r?.game; if (!p || g?.id !== 'react') return;
     if (g.phase === 'wait') { g.fouls.add(p.token); markMe(r, p); return; }
     if (g.phase !== 'go' || g.res.has(p.token) || g.fouls.has(p.token)) return;

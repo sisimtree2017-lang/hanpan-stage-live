@@ -129,8 +129,8 @@ R.liar = g => {
 let loops = [], runLocal = 0;
 const stopLoops = () => { loops.forEach(clearInterval); loops = []; };
 R.run = g => {
-  if (g.phase === 'intro' || g.phase === 'count') { app.innerHTML = waitCard(g.phase === 'count' ? '준비…' : '달리기 경주', '왼발, 오른발 버튼을 번갈아 빠르게! 같은 발만 누르면 안 가요.') + `<div class="feet" style="opacity:.4;min-height:30vh"><button style="background:var(--sky)">왼발</button><button style="background:var(--sun)">오른발</button></div>`; return; }
-  if (g.phase === 'rev' || g.place) { app.innerHTML = g.place ? result(true, 0, `${g.place}등!`, '') : waitCard('경기 종료', `${Math.round(g.prog / g.goal * 100)}% 달렸어요`); return; }
+  if (g.phase === 'intro' || g.phase === 'count') { app.innerHTML = waitCard(g.phase === 'count' ? '준비…' : '100m 달리기', '왼발, 오른발 버튼을 번갈아 빠르게! 같은 발만 누르면 안 가요.') + `<div class="feet" style="opacity:.4;min-height:30vh"><button style="background:var(--sky)">왼발</button><button style="background:var(--sun)">오른발</button></div>`; return; }
+  if (g.phase === 'rev' || g.place) { app.innerHTML = g.place ? result(true, 0, `${g.place}등!`, '') : waitCard('경기 종료', `${Math.round(g.prog / g.goal * 100)}m 달렸어요`); return; }
   runLocal = g.prog; let need = 'L', pend = 0;
   app.innerHTML = `<div class="row" style="justify-content:space-between"><span class="pill">달려라!</span>${timerPill()}</div><div class="prog"><i id="rp" style="width:${g.prog / g.goal * 100}%"></i></div>
   <div class="feet"><button id="fL" class="need" style="background:var(--sky)">왼발</button><button id="fR" style="background:var(--sun)">오른발</button></div>`;
@@ -164,6 +164,19 @@ R.throw = g => {
     sb.style.transform = `translate(${ang * 120}px,-${60 + power * 380}px) scale(.3)`; sb.style.opacity = '0'; buzz(30);
     sock.emit('throw', { p: power, a: ang });
   });
+};
+R.ten = g => {
+  if (g.phase === 'intro') { app.innerHTML = waitCard('10초 맞추기', '시작하면 시계가 3초 뒤 사라져요. 속으로 세다가 정확히 10초에 멈춤!'); return; }
+  const fmt = ms => (ms / 1000).toFixed(2) + '초';
+  if (g.phase === 'go' && !g.mine) {
+    const t0 = performance.now(); let done = false;
+    app.innerHTML = `<div class="card center"><div class="note">${g.round} / ${g.rounds} 라운드</div><div class="big" id="clk" style="color:var(--sun)">0.00</div></div><button class="tap" id="stop" style="background:var(--hot)">멈춰!</button>`;
+    loops.push(setInterval(() => { const t = (performance.now() - t0) / 1000, c = $('#clk'); if (c && !done) c.textContent = t < 3 ? t.toFixed(2) : '?.??'; }, 30));
+    $('#stop').addEventListener('pointerdown', e => { e.preventDefault(); if (done) return; done = true; const ms = Math.round(performance.now() - t0); $('#clk').textContent = (ms / 1000).toFixed(2); buzz(40); sock.emit('ten', { ms }); }, { once: true });
+    return;
+  }
+  if (g.phase === 'go') { const err = Math.abs(g.mine - 10000); app.innerHTML = `<div class="card center" style="flex:1"><div class="big ${err <= 50 ? 'ok' : ''}">${fmt(g.mine)}</div><p class="mid">오차 ${(err / 1000).toFixed(2)}초${err <= 50 ? ' · 퍼펙트!' : ''}</p><p class="mute">결과를 기다리는 중</p></div>`; return; }
+  app.innerHTML = `<div class="card center" style="flex:1"><div class="note">${g.round}라운드</div><div class="big">${g.mine ? fmt(g.mine) : '기록 없음'}</div>${g.myRank ? `<p class="mid ok">${g.myRank}위!</p>` : ''}</div>`;
 };
 R.react = g => {
   if (g.phase === 'intro') { app.innerHTML = waitCard('반응속도 대결', '빨간 화면에서 기다리다 초록으로 바뀌면 바로 터치! 미리 누르면 실격.'); return; }

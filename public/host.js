@@ -12,9 +12,10 @@ const GAMES = [
   { id: 'bal', k: '투표', n: '밸런스 투표', d: '실시간으로 갈리는 여론. 소수파에게 보너스 점수.', q: 1 },
   { id: 'cho', k: '퀴즈', n: '초성 퀴즈', d: '휴대폰으로 정답 입력. 먼저 맞힌 순서대로 득점.', q: 1 },
   { id: 'emo', k: '퀴즈', n: '이모지 퀴즈', d: '이모지만 보고 단어·속담 맞히기. 입력형.', q: 1 },
-  { id: 'run', k: '액션', n: '달리기 경주', d: '왼발·오른발 번갈아 연타! 대형 화면에서 실시간 레이스.' },
+  { id: 'run', k: '액션', n: '100m 달리기', d: '왼발·오른발 번갈아 연타! 대형 화면에서 실시간 100m 레이스.' },
+  { id: 'ten', k: '액션', n: '10초 맞추기', d: '눈 감고 재는 10초. 3초 뒤 시계가 사라진다. 팀 평균 오차로 팀전.' },
   { id: 'throw', k: '액션', n: '눈덩이 던지기', d: '휴대폰을 위로 쓸어 던져 과녁 명중. 바람을 읽어라.' },
-  { id: 'tug', k: '액션', n: '줄다리기', d: '두 편으로 나뉘어 연타 대결. 인원 수 보정으로 공정하게.' },
+  { id: 'tug', k: '액션', n: '단체 줄다리기', d: '두 편으로 나뉘어 연타 대결. 인원 수 보정으로 공정하게.' },
   { id: 'react', k: '액션', n: '반응속도 대결', d: '초록불이 켜지는 순간 터치. 부정출발은 실격.' },
   { id: 'liar', k: '무대', n: '라이어 찾기', d: '무대에 뽑힌 몇 명 중 한 명만 단어를 모른다. 객석이 투표로 찾기.' },
   { id: 'draw', k: '이벤트', n: '경품 추첨', d: '접속자 중 무작위 추첨. 당첨자 휴대폰에 알림.' }
@@ -118,6 +119,7 @@ function primary(g) {
     liar: { show: '투표 시작', vote: '결과 공개', rev: '한 판 더' },
     run: { intro: '출발!', go: '경기 종료', rev: '게임 결과' }, tug: { intro: '시작!', go: '경기 종료', rev: '게임 결과' },
     throw: { intro: '1라운드 시작', go: '라운드 종료', rev: `${(g.round || 0) + 1}라운드 시작` },
+    ten: { intro: '1라운드 시작', go: '라운드 마감', rev: g.last ? '최종 결과' : `${(g.round || 0) + 1}라운드 시작` },
     react: { intro: '1라운드 시작', rev: g.last ? '최종 결과' : `${(g.round || 0) + 1}라운드 시작` }
   };
   if (g.id === 'ox' && p === 'rev' && g.alive <= 1) return '최종 결과';
@@ -159,17 +161,17 @@ function stage(g) {
         if (g.phase === 'rev') body = `<div class="mute" style="font-size:22px">라이어는</div><div class="huge" style="font-size:clamp(60px,9vw,140px)">${esc(g.liar)}</div><div class="mute" style="font-size:22px">제시어</div><div class="ans" style="font-size:clamp(30px,4vw,60px)">${esc(g.word)}</div>${names}<div class="q" style="font-size:clamp(26px,3vw,44px)">${g.caught ? '라이어 검거! 시민 승리' : '라이어 승리!'}</div>`;
       } break; }
     case 'run': {
-      if (g.phase === 'intro') body = `<div class="q">달리기 경주</div><p class="mute" style="font-size:22px">휴대폰의 왼발, 오른발 버튼을 번갈아 빠르게 누르세요. 같은 발만 누르면 앞으로 안 갑니다. 결승선까지 ${g.goal || 60}걸음!</p>`;
+      if (g.phase === 'intro') body = `<div class="q">100m 달리기</div><p class="mute" style="font-size:22px">휴대폰의 왼발, 오른발 버튼을 번갈아 빠르게 누르세요. 같은 발만 누르면 앞으로 안 갑니다. 먼저 100m 결승선을 통과한 순서대로 메달!</p>`;
       else if (g.phase === 'count') body = countView(g);
       else {
         const lanes = S.teamMode && g.tp ? g.tp.map(t => ({ n: S.teamNames[t.i] + ' 팀 평균', v: t.v, team: t.i })) : [];
         const all = lanes.concat(g.top || []);
-        body = `<div class="lanes">${all.map(x => { const pc = Math.min(100, x.v / g.goal * 100); return `<div class="lane" style="--c:${TC(x.team)}"><div class="bar2" style="width:${pc}%"></div><span class="nm">${esc(x.n)}</span></div>`; }).join('')}</div>
+        body = `<div class="lanes">${all.map(x => { const pc = Math.min(100, x.v / g.goal * 100); return `<div class="lane" style="--c:${TC(x.team)}"><div class="bar2" style="width:${pc}%"></div><span class="nm">${esc(x.n)} · ${Math.round(pc)}m</span></div>`; }).join('')}</div>
         <div class="row" style="justify-content:center">${(g.finish || []).map((n, i) => `<span class="pill" style="background:${i < 3 ? 'var(--sun);color:#111' : ''}">${i + 1}등 ${esc(n)}</span>`).join('')}</div>
         ${g.phase === 'rev' && g.winTeam != null && S.teamMode ? `<div class="q">${esc(S.teamNames[g.winTeam])} 팀 승리!</div>` : ''}`;
       } break; }
     case 'tug': {
-      if (g.phase === 'intro') body = `<div class="q">줄다리기</div><p class="mute" style="font-size:22px">${S.teamMode && S.teamCount === 2 ? '두 팀이 그대로 맞붙습니다.' : '참가자를 청팀과 홍팀으로 반씩 나눕니다.'} 휴대폰의 당겨! 버튼을 연타하세요. 1인당 연타 수로 계산해 인원 차이는 공정하게 보정합니다.</p>`;
+      if (g.phase === 'intro') body = `<div class="q">단체 줄다리기</div><p class="mute" style="font-size:22px">${S.teamMode && S.teamCount === 2 ? '두 팀이 그대로 맞붙습니다.' : '참가자를 청팀과 홍팀으로 반씩 나눕니다.'} 휴대폰의 당겨! 버튼을 연타하세요. 1인당 연타 수로 계산해 인원 차이는 공정하게 보정합니다.</p>`;
       else if (g.phase === 'count') body = countView(g) + `<div class="row">${(g.sideNames || []).map((n, i) => `<span class="pill" style="font-size:24px;background:${i ? 'var(--hot)' : 'var(--sky)'}">${esc(n)} ${g.sideN?.[i] || 0}명</span>`).join('')}</div>`;
       else { const pos = Math.max(-70, Math.min(70, g.pos || 0)), left = 50 - pos / 70 * 40;
         body = `<div class="row" style="width:100%;max-width:1200px;justify-content:space-between"><span class="disp" style="font-size:clamp(28px,4vw,56px);color:var(--sky)">${esc(g.sideNames[0])}</span><span class="disp" style="font-size:clamp(28px,4vw,56px);color:var(--hot)">${esc(g.sideNames[1])}</span></div>
@@ -186,6 +188,14 @@ function stage(g) {
         ${(g.throws || []).map(t => `<g class="ball"><circle cx="${t.x}" cy="${Math.min(112, t.y)}" r="2.6" fill="#fff" stroke="${S.teamMode ? ['#ff5a4e', '#e0a800', '#1fae84', '#e04fb4', '#1f8fd6', '#8a5cff', '#e07a1f', '#8aa31a'][t.team % 8] : '#0a1d73'}" stroke-width=".8"/></g>`).join('')}</g>
         ${(g.throws || []).slice(-8).map(t => `<text x="${t.x + 3}" y="${105 - Math.min(112, t.y) + 1}">${esc(t.n)} ${t.s}</text>`).join('')}</svg>
         ${g.phase !== 'go' ? `<div class="row" style="justify-content:center">${(g.top || []).map((x, i) => `<span class="pill">${i + 1}. ${esc(x.n)} ${x.s}점</span>`).join('')}</div>` : ''}`; }
+      break; }
+    case 'ten': {
+      info = g.round ? `${g.round} / ${g.rounds} 라운드` : '';
+      if (g.phase === 'intro') body = `<div class="q">10초 맞추기</div><p class="mute" style="font-size:22px">시작 신호와 함께 휴대폰 시계가 돌아갑니다. 3초 뒤 시계가 사라지면 속으로 세다가 정확히 10초에 멈춤! 오차 0.05초 이내면 퍼펙트 보너스 +500.${S.teamMode ? ' 팀 평균 오차가 가장 작은 팀이 승리합니다.' : ''}</p>`;
+      else if (g.phase === 'go') body = `<div class="huge" id="tenclk">0.00</div><div class="stat"><div><b>${g.done}</b><small>/ ${S.on}명 멈춤</small></div></div>`;
+      else body = `<div class="q" style="font-size:clamp(26px,3vw,44px)">${g.round}라운드 · 10초에 가장 가까운 사람${g.perfect ? ` · 퍼펙트 ${g.perfect}명!` : ''}</div>
+        ${g.teams ? `<div class="row" style="justify-content:center">${g.teams.map((t, i) => `<span class="pill" style="font-size:20px;background:${TC(t.i)};color:#111">${i + 1}위 ${esc(S.teamNames[t.i])} 평균 오차 ${(t.avg / 1000).toFixed(2)}초</span>`).join('')}</div>` : ''}
+        ${rankList(g.top, x => (x.ms / 1000).toFixed(2) + '초')}`;
       break; }
     case 'react': {
       info = g.round ? `${g.round} / ${g.rounds} 라운드` : '';
@@ -209,6 +219,8 @@ function stage(g) {
   <div class="screen">${body}${mini()}</div>
   <div class="ctrl">${extra}${pr ? `<button class="pri go" data-a="next">${pr} <small style="opacity:.6">(Space)</small></button>` : ''}${g.phase === 'end' ? `<button class="pri go" data-a="end">게임 목록으로</button><button class="ghost" data-a="board">전체 점수판</button>` : ''}</div></section>`;
 }
+let tenStart = 0, tenKey = '';
+setInterval(() => { const c = $('#tenclk'); if (!c || S?.game?.id !== 'ten') return; const k = S.game.round; if (k !== tenKey) { tenKey = k; tenStart = Date.now(); } const t = (Date.now() - tenStart) / 1000; c.textContent = t < 3 ? t.toFixed(2) : '?.??'; }, 50);
 const countView = g => `<div class="huge" id="cd">3</div>`;
 setInterval(() => { const c = $('#cd'); if (c && S?.game?.endsAt) c.textContent = Math.max(1, Math.ceil((S.game.endsAt - (Date.now() + offset)) / 1000)); }, 100);
 
