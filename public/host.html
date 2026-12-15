@@ -92,7 +92,7 @@ main{flex:1;display:flex;flex-direction:column;width:100%;max-width:1600px;margi
 @keyframes fly{from{transform:translate(0,40px) scale(2);opacity:0}to{transform:none;opacity:1}}
 .slot{font-family:var(--disp);font-size:clamp(50px,9vw,140px);background:linear-gradient(180deg,#f7f8fc,#e8eaf3);color:#24104f;border-radius:18px;padding:14px 56px;min-width:60%;box-shadow:0 0 0 1px rgba(255,210,63,.7),0 0 0 8px var(--bg),0 0 0 9px rgba(255,191,227,.4),0 30px 90px rgba(255,210,63,.18)}
 .react{width:100%;flex:1;border-radius:16px;display:grid;place-items:center;font-family:var(--disp);font-size:clamp(60px,10vw,150px)}
-.mini{position:absolute;right:16px;bottom:16px;display:flex;align-items:center;gap:10px;background:#f4f5fa;color:#24104f;border-radius:12px;padding:6px 12px 6px 6px;font-weight:500;z-index:5;box-shadow:0 0 0 1px var(--line),0 10px 30px rgba(0,0,0,.4)}
+.mini{position:absolute;right:16px;bottom:16px;display:flex;align-items:center;gap:10px;background:#f4f5fa;color:#24104f;border-radius:12px;padding:6px;font-weight:500;z-index:5;box-shadow:0 0 0 1px var(--line),0 10px 30px rgba(0,0,0,.4)}
 .mini img{width:72px;height:72px}
 .mini big{font-family:var(--disp);font-size:26px;letter-spacing:.08em;display:block;line-height:1}
 .podium{display:flex;align-items:end;justify-content:center;gap:16px;width:100%;max-width:900px;height:42vh}
@@ -117,12 +117,12 @@ label{display:grid;gap:6px;font-weight:700;font-size:14px}
 .mini{cursor:zoom-in}
 .qrov{position:fixed;inset:0;z-index:80;background:radial-gradient(1200px 700px at 50% 40%,#3a1fb0,#1a0b56);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:28px;cursor:zoom-out;animation:pop .25s}
 .qrbox{display:flex;align-items:center;gap:clamp(24px,4vw,64px);background:#fff;color:#24104f;border-radius:36px;padding:clamp(20px,3vw,44px);box-shadow:0 12px 0 #c9961a,0 40px 120px rgba(0,0,0,.5)}
-.qrbox img{width:min(78vh,52vw);aspect-ratio:1;display:block}
+.qrbox img{width:min(72vh,80vw);aspect-ratio:1;display:block}
 .qri{display:flex;flex-direction:column;align-items:flex-start}
 .qrk{font-weight:700;font-size:clamp(16px,1.6vw,24px);color:#7a6fb0}
 .qru{font-weight:700;font-size:clamp(15px,1.6vw,28px);white-space:nowrap}
 .qrp{font-family:var(--disp);font-weight:900;font-size:clamp(70px,9vw,150px);letter-spacing:.12em;line-height:1}
-.qrx{color:var(--mute);font-size:16px}
+.qrt{font-family:var(--disp);font-weight:900;font-size:clamp(24px,3vw,44px)}
 @media(max-aspect-ratio:1/1){.qrbox{flex-direction:column}.qrbox img{width:min(80vw,60vh)}.qri{align-items:center}.qru{max-width:80vw}}
 </style>
 </head>
@@ -140,7 +140,7 @@ label{display:grid;gap:6px;font-weight:700;font-size:14px}
   <button class="ghost" id="bFull">전체화면</button>
 </header>
 <main id="app"><div class="center" style="flex:1"><h2>서버에 연결하는 중…</h2><p class="mute" id="wake">무료 서버는 잠들어 있으면 깨어나는 데 30~60초 걸릴 수 있어요.</p></div></main>
-<div id="qrOv" class="qrov" hidden><div class="qrbox"><img id="qrImg" alt="참여용 QR 코드"><div class="qri"><div class="qrk">휴대폰 카메라로 찍어 입장</div><div class="qru" id="qrUrl"></div><div class="qrk" style="margin-top:18px">PIN</div><div class="qrp" id="qrPin"></div></div></div><div class="qrx">아무 곳이나 누르거나 Esc를 누르면 닫혀요</div></div>
+<div id="qrOv" class="qrov" hidden><div class="qrbox"><img id="qrImg" alt="참여용 QR 코드"></div><div class="qrt">휴대폰 카메라로 찍으면 바로 입장</div></div>
 <canvas id="fx"></canvas>
 <div class="toast" id="toast"></div>
 
