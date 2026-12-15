@@ -1,5 +1,5 @@
 'use strict';
-// 한판 스테이지 LIVE: 대형 화면(호스트) + 참가자 휴대폰 실시간 파티게임 서버
+// 위드아크 파티게임 LIVE: 대형 화면(호스트) + 참가자 휴대폰 실시간 파티게임 서버
 const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
@@ -489,5 +489,5 @@ setInterval(() => { for (const [pin, r] of rooms) if (now() - r.last > ROOM_TTL 
 for (const s of ['SIGTERM', 'SIGINT']) process.on(s, () => { save(); process.exit(0); });
 
 load();
-srv.listen(PORT, () => console.log(`한판 스테이지 LIVE on :${PORT}  (host: /host, players: /)  AI: ${anthropic ? 'on' : 'off'}`));
+srv.listen(PORT, () => console.log(`위드아크 파티게임 LIVE on :${PORT}  (host: /host, players: /)  AI: ${anthropic ? 'on' : 'off'}`));
 module.exports = { srv };

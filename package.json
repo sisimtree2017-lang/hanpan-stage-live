@@ -1,7 +1,7 @@
 {
   "name": "hanpan-stage-live",
   "version": "1.0.0",
-  "description": "한판 스테이지 LIVE - 대형 화면 + 휴대폰 동시접속 실시간 파티게임",
+  "description": "위드아크 파티게임 LIVE - 대형 화면 + 휴대폰 동시접속 실시간 파티게임",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
