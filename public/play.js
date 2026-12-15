@@ -5,6 +5,8 @@ const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const TC = i => `var(--t${(i ?? 0) % 8})`;
 const ls = { get(k) { try { return localStorage.getItem('hpp_' + k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem('hpp_' + k, v); } catch (e) {} }, del(k) { try { localStorage.removeItem('hpp_' + k); } catch (e) {} } };
 const buzz = n => { try { navigator.vibrate && navigator.vibrate(n); } catch (e) {} };
+let buzzKey = '', lastRes = null, curG = null; const buzzOnce = (k, n) => { if (buzzKey === k) return; buzzKey = k; buzz(n); };
+const OK_B = [30, 50, 30], NO_B = 250, WIN_B = [100, 60, 100, 60, 300];
 let tt; const toast = m => { const e = $('#toast'); e.textContent = m; e.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => e.classList.remove('on'), 2200); };
 const app = $('#app');
 const qs = new URLSearchParams(location.search);
@@ -56,10 +58,12 @@ const waitCard = (t, sub) => `<div class="card center" style="flex:1"><div class
 
 function render() {
   const g = P.game; stopLoops();
+  if (g && (!curG || curG.id !== g.id)) curG = { id: g.id, n: g.name, s0: P.score };
+  if (!g && curG) { const d = P.score - curG.s0; lastRes = { n: curG.n, g: d > 0 ? d : 0 }; curG = null; }
   if (!g) {
-    app.innerHTML = `<div class="card hero"><div class="eyebrow">STAGE · PIN ${esc(P.pin)}</div><div class="big holo">${esc(P.name)}</div>${P.team ? `<span class="teamb" style="--c:${TC(P.team.i)}">${esc(P.team.n)} 팀</span>` : ''}<p class="mute" style="margin:6px 0 0">곧 게임이 시작돼요</p></div>
+    app.innerHTML = `<div class="card hero"><div class="eyebrow">WAITING</div><div class="big holo">${esc(P.name)}</div>${P.team ? `<span class="teamb" style="--c:${TC(P.team.i)}">${esc(P.team.n)} 팀</span>` : ''}<p class="mute" style="margin:6px 0 0">곧 게임이 시작돼요</p></div>
     <div class="stats"><div class="card"><b id="onc">${P.on}</b><small>명 접속 중</small></div><div class="card"><b>${P.score.toLocaleString()}</b><small>내 점수</small></div></div>
-    <div class="card steps"><div class="eyebrow">HOW TO PLAY</div><ol><li>휴대폰 화면을 켜 둔 채로 큰 화면을 봐 주세요</li><li>게임이 시작되면 이 화면이 자동으로 컨트롤러로 바뀌어요</li><li>빨리, 정확하게 할수록 점수가 올라가요</li></ol></div>`;
+    <div class="card steps"><div class="eyebrow" style="letter-spacing:${lastRes ? '.04em' : ''}">${lastRes ? '방금 끝난 게임' : 'NEXT'}</div>${lastRes ? `<p class="mid" style="margin:10px 0 4px">${esc(lastRes.n)} ${lastRes.g ? '+' + lastRes.g.toLocaleString() + '점' : ''}</p><p class="mute" style="margin:0">${lastRes.g ? '좋아요! 다음 게임도 이 기세로' : '다음 게임에서 역전해요!'}</p>` : `<p class="mid" style="margin:10px 0 4px">곧 첫 게임이 시작돼요</p><p class="mute" style="margin:0">화면을 켜 두면 게임이 시작될 때 이 화면이 컨트롤러로 바뀌어요</p>`}</div>`;
     return;
   }
   if (g.phase === 'end') {
@@ -85,7 +89,7 @@ R.quiz = g => {
     <div class="alist">${g.c.map((c, k) => `<button class="pad" data-v="${k + 1}" style="--c:${['var(--t0)', 'var(--t1)', 'var(--t2)', 'var(--t4)'][k]}"><i>${k + 1}</i>${esc(c)}</button>`).join('')}</div>`;
     app.querySelectorAll('[data-v]').forEach(b => b.onclick = () => { buzz(20); sock.emit('ans', +b.dataset.v); b.classList.add('sel'); });
     app.querySelector('.alist').classList.toggle('long', g.c.some(c => c.length > 8));
-  } else { const ok = g.my && g.my.v === g.a; app.innerHTML = (g.my ? result(ok, g.my?.pts, '정답!', '땡!') : noResp()) + `<div class="card center"><p class="mute" style="margin:0">정답은 ${g.a}번 · ${esc(g.c[g.a - 1])}</p></div>`; if (ok) buzz([30, 50, 30]); }
+  } else { const ok = g.my && g.my.v === g.a; app.innerHTML = (g.my ? result(ok, g.my?.pts, '정답!', '땡!') : noResp()) + `<div class="card center"><p class="mute" style="margin:0">정답은 ${g.a}번 · ${esc(g.c[g.a - 1])}</p></div>`; if (g.my) buzzOnce('q' + g.i, ok ? OK_B : NO_B); }
 };
 R.ox = g => {
   if (!g.alive && g.phase === 'q') { app.innerHTML = waitCard('탈락했어요', '관전하며 응원해 주세요!'); return; }
@@ -93,7 +97,7 @@ R.ox = g => {
     app.innerHTML = `<div class="gbar"><span class="gname">${esc(g.name)}</span><span class="pill">${g.i + 1} / ${g.n}</span>${timerPill()}</div><div class="qtext">${esc(g.q)}</div>
     <div class="ox2"><button data-v="O" class="${g.my?.v === 'O' ? 'sel' : ''}" style="background:var(--mint);${g.my?.v === 'O' ? 'box-shadow:0 0 0 3px #f3eee4' : ''}">O</button><button data-v="X" style="background:var(--hot);${g.my?.v === 'X' ? 'box-shadow:0 0 0 3px #f3eee4' : ''}">X</button></div><p class="note" style="text-align:center">마감 전까지 바꿀 수 있어요</p>`;
     app.querySelectorAll('[data-v]').forEach(b => b.onclick = () => { buzz(20); sock.emit('ans', b.dataset.v); });
-  } else { const ok = g.my && g.my.v === g.a; app.innerHTML = g.alive ? result(true, g.my?.pts, '생존!', '') : (g.my ? result(false, 0, '', '탈락!') : noResp('응답이 없어 탈락했어요')); }
+  } else { const ok = g.my && g.my.v === g.a; app.innerHTML = g.alive ? result(true, g.my?.pts, '생존!', '') : (g.my ? result(false, 0, '', '탈락!') : noResp('응답이 없어 탈락했어요'));  buzzOnce('ox' + g.i, g.alive ? OK_B : NO_B); }
 };
 R.bal = g => {
   const tot = g.dist ? (g.dist.A + g.dist.B) || 1 : 0, pct = k => g.dist ? `<span class="pct">${Math.round(g.dist[k] / tot * 100)}%</span>` : '';
@@ -111,7 +115,7 @@ R.cho = R.emo = g => {
     ${my.tries ? `<p class="no" style="margin:0;text-align:center;font-weight:700">땡! "${esc(my.last)}" · 남은 기회 ${5 - my.tries}번</p>` : '<p class="note" style="margin:0;text-align:center">기회는 5번, 먼저 맞힐수록 고득점</p>'}</form>`;
     const i = $('#ai'); i.focus();
     $('#af').onsubmit = e => { e.preventDefault(); const v = i.value.trim(); if (!v) return; sock.emit('ans', v); i.value = ''; buzz(15); };
-  } else if (g.phase === 'q') app.innerHTML = my.ok ? result(true, my.pts, '정답!', '') + `<p class="note" style="text-align:center">다른 사람을 기다리는 중</p>` : waitCard('기회를 모두 썼어요', '정답 공개를 기다려 주세요');
+  } else if (g.phase === 'q') { if (my.ok) buzzOnce(g.id + g.i, OK_B); app.innerHTML = my.ok ? result(true, my.pts, '정답!', '') + `<p class="note" style="text-align:center">다른 사람을 기다리는 중</p>` : waitCard('기회를 모두 썼어요', '정답 공개를 기다려 주세요'); }
   else app.innerHTML = result(!!my.ok, my.pts, '정답!', my.tries ? '아쉬워요' : '응답 없음') + `<div class="card center"><p class="mid" style="margin:0">정답: ${esc(g.a)}</p></div>`;
 };
 R.liar = g => {
@@ -200,7 +204,7 @@ R.react = g => {
   app.innerHTML = `<div class="card center" style="flex:1"><div class="note">${g.round}라운드</div><div class="big">${g.mine ? g.mine + 'ms' : g.foul ? '실격' : '기록 없음'}</div>${!g.mine && !g.foul ? '<p class="mute">초록 화면에서 터치하지 않았어요</p>' : ''}${g.best ? `<p class="mid">최고 기록 ${g.best}ms</p>` : ''}</div>`;
 };
 R.draw = g => {
-  if (g.phase === 'won' && g.won) { app.innerHTML = `<div class="card center" style="flex:1;background:var(--gold-grad);color:#14121c"><div class="big">당첨!</div><p class="mid">이 화면을 진행자에게 보여 주세요</p></div>`; buzz([100, 60, 100, 60, 300]); return; }
+  if (g.phase === 'won' && g.won) { buzzOnce('won' + g.i + (g.won || ''), WIN_B); app.innerHTML = `<div class="card center" style="flex:1;background:var(--gold-grad);color:#14121c"><div class="big">당첨!</div><p class="mid">이 화면을 진행자에게 보여 주세요</p></div>`; buzz([100, 60, 100, 60, 300]); return; }
   app.innerHTML = waitCard(g.phase === 'spin' ? '두근두근…' : g.phase === 'won' ? `당첨: ${esc(g.wname)}` : '경품 추첨', g.phase === 'won' ? '다음 기회를 노려 보세요!' : '내 이름이 불릴까요?');
 };
 

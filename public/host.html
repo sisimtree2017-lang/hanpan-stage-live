@@ -53,9 +53,9 @@ main{flex:1;display:flex;flex-direction:column;width:100%;max-width:1600px;margi
 .stat div{display:flex;flex-direction:column;align-items:center}
 .stat b{font-family:var(--disp);font-size:clamp(36px,4vw,60px);color:var(--sun);line-height:1}
 .stat small{color:var(--mute);font-weight:700;font-size:clamp(15px,1.3vw,20px)}
-.choices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;width:100%;max-width:1200px}
-.ch{position:relative;display:flex;align-items:center;gap:18px;text-align:left;padding:16px 22px;border-radius:14px;background:linear-gradient(90deg,color-mix(in srgb,var(--c) 45%,#2a1585),color-mix(in srgb,var(--c) 15%,#2a1585) 70%);border:2px solid color-mix(in srgb,var(--c) 70%,transparent);color:var(--ink);font-size:clamp(18px,2.3vw,34px);font-weight:500;min-height:84px;overflow:hidden;transition:.3s}
-.ch i{font-style:normal;font-family:var(--disp);width:52px;height:52px;flex:none;border-radius:50%;display:grid;place-items:center;background:var(--c);color:#14121c;font-size:26px}
+.choices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;width:100%;max-width:1500px}
+.ch{position:relative;display:flex;align-items:center;gap:22px;text-align:left;padding:18px 26px;border-radius:14px;background:linear-gradient(90deg,color-mix(in srgb,var(--c) 45%,#2a1585),color-mix(in srgb,var(--c) 15%,#2a1585) 70%);border:2px solid color-mix(in srgb,var(--c) 70%,transparent);color:var(--ink);font-size:clamp(22px,2.9vw,46px);font-weight:700;min-height:clamp(84px,13vh,150px);overflow:hidden;transition:.3s}
+.ch i{font-style:normal;font-family:var(--disp);width:clamp(52px,6vh,72px);height:clamp(52px,6vh,72px);flex:none;border-radius:50%;display:grid;place-items:center;background:var(--c);color:#14121c;font-size:26px}
 .ch .cnt{margin-left:auto;font-family:var(--disp);font-size:30px}
 .ch.dim{opacity:.22}.ch.ok{border-color:var(--sun);box-shadow:0 0 0 2px var(--sun),0 20px 60px rgba(255,210,63,.25);transform:scale(1.02)}
 .ox{display:flex;gap:clamp(20px,6vw,90px)}
@@ -101,9 +101,9 @@ main{flex:1;display:flex;flex-direction:column;width:100%;max-width:1600px;margi
 .pd .tn{font-family:var(--disp);font-size:clamp(18px,2.4vw,32px)}
 .pd .ts{color:var(--sun);font-family:var(--disp);font-size:26px}
 @keyframes rise{from{transform:scaleY(0)}to{transform:scaleY(1)}}
-dialog{border:1px solid var(--line);border-radius:18px;background:#141218;color:var(--ink);width:min(900px,94vw);max-height:90vh;padding:0;box-shadow:0 30px 80px rgba(0,0,0,.5)}
+dialog{border:1px solid var(--line);border-radius:18px;background:#22106e;color:var(--ink);width:min(900px,94vw);max-height:90vh;padding:0;box-shadow:0 30px 80px rgba(0,0,0,.5)}
 dialog::backdrop{background:rgba(5,4,8,.75);backdrop-filter:blur(4px)}
-.dh{display:flex;align-items:center;gap:10px;padding:16px 20px;border-bottom:1px solid var(--line);position:sticky;top:0;background:#141218;z-index:1}
+.dh{display:flex;align-items:center;gap:10px;padding:16px 20px;border-bottom:1px solid var(--line);position:sticky;top:0;background:#22106e;z-index:1}
 .dh h2{font-size:26px;margin-right:auto}
 .db{padding:18px 20px;display:grid;gap:14px}
 .grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}
@@ -115,6 +115,7 @@ label{display:grid;gap:6px;font-weight:700;font-size:14px}
 #fx{position:fixed;inset:0;pointer-events:none;z-index:50}
 @media(max-width:900px){.lobby{grid-template-columns:1fr}.choices{grid-template-columns:1fr}.mini{display:none}}
 .mini{cursor:zoom-in}
+.menuw{position:relative}.menu{position:absolute;right:0;top:calc(100% + 8px);background:#22106e;border:1px solid var(--line);border-radius:14px;padding:6px;display:flex;flex-direction:column;min-width:190px;box-shadow:0 20px 50px rgba(0,0,0,.45);z-index:20}.menu button{background:transparent;border:0;text-align:left;justify-content:flex-start}.menu button:hover{background:rgba(255,255,255,.12)}
 .qrov{position:fixed;inset:0;z-index:80;background:radial-gradient(1200px 700px at 50% 40%,#3a1fb0,#1a0b56);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:28px;cursor:zoom-out;animation:pop .25s}
 .qrbox{display:flex;align-items:center;gap:clamp(24px,4vw,64px);background:#fff;color:#24104f;border-radius:36px;padding:clamp(20px,3vw,44px);box-shadow:0 12px 0 #c9961a,0 40px 120px rgba(0,0,0,.5)}
 .qrbox img{width:min(72vh,80vw);aspect-ratio:1;display:block}
@@ -132,12 +133,10 @@ label{display:grid;gap:6px;font-weight:700;font-size:14px}
   <div class="pinbox" id="pinbox" hidden>PIN <big id="pinTop">----</big></div>
   <span class="pill" id="cnt">접속 0명</span>
   <button class="pri" id="bQR">QR 보기</button>
-  <button class="ghost" id="bTeams">팀 설정</button>
-  <button class="ghost" id="bPacks">문제·AI</button>
   <button class="ghost" id="bBoard">점수판</button>
   <button class="hot" id="bAward">시상식</button>
-  <button class="ghost" id="bSnd">소리 켬</button>
-  <button class="ghost" id="bFull">전체화면</button>
+  <div class="menuw"><button class="ghost" id="bMenu" aria-haspopup="true">설정 ▾</button>
+  <div class="menu" id="menu" hidden><button id="bTeams">팀 설정</button><button id="bPacks">문제 편집 · AI</button><button id="bSnd">소리 켬</button><button id="bFull">전체화면</button></div></div>
 </header>
 <main id="app"><div class="center" style="flex:1"><h2>서버에 연결하는 중…</h2><p class="mute" id="wake">무료 서버는 잠들어 있으면 깨어나는 데 30~60초 걸릴 수 있어요.</p></div></main>
 <div id="qrOv" class="qrov" hidden><div class="qrbox"><img id="qrImg" alt="참여용 QR 코드"></div><div class="qrt">휴대폰 카메라로 찍으면 바로 입장</div></div>

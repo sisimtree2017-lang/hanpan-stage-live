@@ -280,6 +280,8 @@ addEventListener('keydown', e => {
 });
 function full() { try { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen(); } catch (e) {} }
 $('#bFull').onclick = full;
+$('#bMenu').onclick = e => { e.stopPropagation(); $('#menu').hidden = !$('#menu').hidden; };
+document.addEventListener('click', e => { if (!e.target.closest('#bMenu')) $('#menu').hidden = true; });
 $('#bBoard').onclick = () => { view = 'board'; lastHTML = ''; render(); };
 $('#bAward').onclick = () => { view = 'award'; lastHTML = ''; render(); setTimeout(() => { SFX.fan(); confetti(240); }, 1500); };
 document.querySelectorAll('[data-close]').forEach(b => b.onclick = () => b.closest('dialog').close());
