@@ -324,7 +324,7 @@ function hostView(r, full) {
     const it = g.items[g.i]; G_.item = it; G_.answered = g.answers.size;
     if (g.id === 'cho') G_.cho = chosung(it.a);
     if (g.id === 'cho' || g.id === 'emo') { G_.correct = [...g.answers.values()].filter(a => a.ok).length; G_.firsts = g.firsts || []; G_.answered = g.answers.size; if (g.phase === 'q') G_.item = { ...it, a: undefined }; }
-    if (g.phase === 'q' && g.id !== 'cho' && g.id !== 'emo') G_.item = { ...it, a: undefined, e: undefined };
+    if (g.phase === 'q' && g.id !== 'cho' && g.id !== 'emo' && g.id !== 'bal') G_.item = { ...it, a: undefined, e: undefined };
     if (g.id === 'bal' && g.phase === 'q') { let A = 0; for (const a of g.answers.values()) if (a.v === 'A') A++; G_.live = { A, B: g.answers.size - A }; }
     if (g.phase === 'rev') { G_.dist = g.dist; G_.top = [...g.answers].filter(([, a]) => a.pts).sort((a, b) => b[1].pts - a[1].pts).slice(0, 5).map(([t, a]) => ({ n: r.players.get(t)?.name, s: a.pts })); }
     if (g.id === 'ox') { G_.alive = g.alive.size; G_.out = g.out; G_.canRevive = !!(g.lastOut && g.lastOut.length); }

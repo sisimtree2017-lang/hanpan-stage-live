@@ -65,7 +65,7 @@ function render() {
   if (g.phase === 'end') {
     let extra = '';
     if (g.id === 'ox') extra = g.alive ? `<div class="mid ok">최후의 생존자! +500</div>` : '';
-    app.innerHTML = `<div class="card center" style="flex:1"><div class="note">${esc(g.name)} 종료</div><div class="big">+${g.gain.toLocaleString()}</div>${extra}<p class="mid">전체 ${P.rank}위</p></div>`; return;
+    app.innerHTML = `<div class="card center" style="flex:1"><div class="note">${esc(g.name)} 종료</div><div class="big">${g.gain ? '+' + g.gain.toLocaleString() : '0'}<span style="font-size:.4em">점</span></div>${extra}<p class="mid">${P.score > 0 ? `전체 ${P.rank}위 · 누적 ${P.score.toLocaleString()}점` : '다음 게임에서 역전해요!'}</p></div>`; return;
   }
   (R[g.id] || (() => { app.innerHTML = waitCard('큰 화면을 봐 주세요'); }))(g);
 }
@@ -98,7 +98,7 @@ R.ox = g => {
 R.bal = g => {
   const tot = g.dist ? (g.dist.A + g.dist.B) || 1 : 0, pct = k => g.dist ? `<span class="pct">${Math.round(g.dist[k] / tot * 100)}%</span>` : '';
   app.innerHTML = `<div class="gbar"><span class="gname">${esc(g.name)}</span><span class="pill">${g.i + 1} / ${g.n}</span>${g.phase === 'q' ? timerPill() : ''}</div>
-  <div class="ox2"><button data-v="A" class="pad" style="background:linear-gradient(160deg,#ff4f7b,#b81d5a);color:#fff;font-size:24px;${g.my?.v === 'A' ? 'box-shadow:0 0 0 3px #f3eee4' : ''}" ${g.phase !== 'q' ? 'disabled' : ''}>${esc(g.A)}${pct('A')}</button><button data-v="B" class="pad" style="background:linear-gradient(200deg,#38b6ff,#1d52d6);color:#fff;font-size:24px;${g.my?.v === 'B' ? 'box-shadow:0 0 0 3px #f3eee4' : ''}" ${g.phase !== 'q' ? 'disabled' : ''}>${esc(g.B)}${pct('B')}</button></div>
+  <div class="ox2"><button data-v="A" class="pad" style="background-color:#ff4f7b;color:#fff;font-size:24px;${g.my?.v === 'A' ? 'box-shadow:0 0 0 5px #fff' : ''}" ${g.phase !== 'q' ? 'disabled' : ''}>${esc(g.A)}${pct('A')}</button><button data-v="B" class="pad" style="background-color:#2f8cff;color:#fff;font-size:24px;${g.my?.v === 'B' ? 'box-shadow:0 0 0 5px #fff' : ''}" ${g.phase !== 'q' ? 'disabled' : ''}>${esc(g.B)}${pct('B')}</button></div>
   <p class="note" style="text-align:center">${g.phase === 'q' ? '마감 전까지 바꿀 수 있어요' : g.my ? `+${g.my.pts || 0}점` : '투표하지 않았어요'}</p>`;
   app.querySelectorAll('[data-v]').forEach(b => b.onclick = () => { buzz(20); sock.emit('ans', b.dataset.v); });
 };

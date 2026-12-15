@@ -115,7 +115,7 @@ function rankList(arr, fmt = x => x.s + '점') {
 function primary(g) {
   const p = g.phase, last = g.i + 1 >= g.n;
   const M = {
-    q: { q: '정답 공개', rev: last ? '게임 결과' : '다음 문제' },
+    q: { q: g.id === 'bal' ? '결과 공개' : '정답 공개', rev: last ? '게임 결과' : '다음 문제' },
     liar: { show: '투표 시작', vote: '결과 공개', rev: '한 판 더' },
     run: { intro: '출발!', go: '경기 종료', rev: '게임 결과' }, tug: { intro: '시작!', go: '경기 종료', rev: '게임 결과' },
     throw: { intro: '1라운드 시작', go: '라운드 종료', rev: `${(g.round || 0) + 1}라운드 시작` },
