@@ -88,7 +88,7 @@ const joinURL = () => `${location.origin}/?pin=${S.pin}`;
 const mini = () => `<div class="mini" data-qr title="클릭하면 크게 보기"><img src="/qr.svg?pin=${S.pin}" alt="참여 QR"></div>`;
 function render() {
   if (!S) return;
-  $('#pinbox').hidden = false; $('#pinTop').textContent = S.pin; $('#cnt').textContent = `접속 ${S.on}명${S.locked ? ' · 마감' : ''}`;
+  $('#pinTop').textContent = S.pin; $('#cnt').textContent = `접속 ${S.on}명${S.locked ? ' · 마감' : ''}`;
   let h;
   if (view === 'board') h = board();
   else if (view === 'award') h = awardView();
@@ -280,6 +280,7 @@ addEventListener('keydown', e => {
 });
 function full() { try { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen(); } catch (e) {} }
 $('#bFull').onclick = full;
+$('#bNew').onclick = () => { if (!confirm('새 행사를 시작할까요?\n지금 방의 참가자와 점수는 정리되고, 새 QR이 만들어져요.')) return; location.hash = 'new'; location.reload(); };
 $('#bMenu').onclick = e => { e.stopPropagation(); $('#menu').hidden = !$('#menu').hidden; };
 document.addEventListener('click', e => { if (!e.target.closest('#bMenu')) $('#menu').hidden = true; });
 $('#bBoard').onclick = () => { view = 'board'; lastHTML = ''; render(); };

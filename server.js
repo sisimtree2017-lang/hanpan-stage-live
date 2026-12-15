@@ -403,18 +403,20 @@ io.on('connection', sock => {
   const ok = () => { const t = now(); bucket = Math.min(40, bucket + (t - lastRefill) / 1000 * 25); lastRefill = t; if (bucket < 1) return false; bucket--; return true; };
   const room = () => rooms.get(sock.data.pin);
 
+  const hostOn = r => (io.sockets.adapter.rooms.get('h:' + r.pin)?.size || 0) > 0;
+  const liveRoom = () => { let best = null; for (const r of rooms.values()) if (hostOn(r) && (!best || (r.hostSeen || 0) > (best.hostSeen || 0))) best = r; return best; };
   sock.on('host:create', (m, cb) => {
     if (!ok() || typeof cb !== 'function') return;
-    const r = makeRoom(); sock.data.pin = r.pin; sock.data.host = true; sock.join('h:' + r.pin);
+    const r = makeRoom(); r.hostSeen = now(); sock.data.pin = r.pin; sock.data.host = true; sock.join('h:' + r.pin);
     cb({ pin: r.pin, hostToken: r.hostToken }); sock.emit('h', hostView(r, true)); saveSoon();
   });
   sock.on('host:resume', (m, cb) => {
     if (!ok() || typeof cb !== 'function') return;
     const r = rooms.get(String(m?.pin)); if (!r || r.hostToken !== m?.hostToken) return cb({ ok: false });
-    sock.data.pin = r.pin; sock.data.host = true; sock.join('h:' + r.pin); cb({ ok: true }); sock.emit('h', hostView(r, true));
+    r.hostSeen = now(); sock.data.pin = r.pin; sock.data.host = true; sock.join('h:' + r.pin); cb({ ok: true }); sock.emit('h', hostView(r, true));
   });
   sock.on('host', (m, cb) => {
-    const r = room(); if (!r || !sock.data.host || !m || !ok()) return;
+    const r = room(); if (!r || !sock.data.host || !m || !ok()) return; r.hostSeen = now();
     let err = null; try { err = hostAction(r, m, sock); } catch (e) { console.error(e); err = '처리 중 오류가 났어요.'; }
     touch(r); if (typeof cb === 'function') cb({ err });
     if (m.a === 'pack' || m.a === 'packReset' || m.a === 'start') sock.emit('h', hostView(r, true));
@@ -422,7 +424,7 @@ io.on('connection', sock => {
 
   sock.on('join', (m, cb) => {
     if (!ok() || typeof cb !== 'function') return;
-    const r = rooms.get(String(m?.pin || '').trim()); if (!r) return cb({ err: '방 번호를 찾을 수 없어요.' });
+    let r = rooms.get(String(m?.pin || '').trim()); if (!r || !hostOn(r)) { const L = liveRoom(); if (L) r = L; } if (!r) return cb({ err: '지금 진행 중인 행사가 없어요. 진행 화면이 켜져 있는지 확인해 주세요.' });
     let p = m.token && r.players.get(String(m.token));
     if (!p) {
       if (r.locked) return cb({ err: '입장이 마감되었어요.' });

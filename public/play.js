@@ -23,12 +23,11 @@ sock.on('replaced', () => { app.innerHTML = `<div class="card center"><h1>다른
 
 function joinForm(err) {
   $('#top').hidden = true; key = '';
-  app.innerHTML = `<div class="card center" style="gap:6px"><div style="font:500 11px 'IBM Plex Sans KR';letter-spacing:.32em;color:var(--sun)">WITHARK · LIVE</div><div class="disp" style="font-size:38px">위드아크<br>스마트 팀빌딩</div><p class="mute" style="margin:0">큰 화면의 PIN과 닉네임을 넣고 입장하세요</p></div>
-  <form class="card" id="jf"><label class="note" for="jp">PIN</label><input id="jp" class="code" inputmode="numeric" maxlength="6" autocomplete="off" value="${esc(pin)}" placeholder="0000">
-  <label class="note" for="jn">닉네임</label><input id="jn" maxlength="12" autocomplete="nickname" value="${esc(ls.get('name') || '')}" placeholder="예: 기획팀 김하늘" style="font-size:20px">
+  app.innerHTML = `<div class="card center" style="gap:6px"><div style="font:500 11px 'IBM Plex Sans KR';letter-spacing:.32em;color:var(--sun)">WITHARK · LIVE</div><div class="disp" style="font-size:38px">위드아크<br>스마트 팀빌딩</div><p class="mute" style="margin:0">닉네임을 넣고 입장하세요</p></div>
+  <form class="card" id="jf"><label class="note" for="jn">닉네임</label><input id="jn" maxlength="12" autocomplete="nickname" value="${esc(ls.get('name') || '')}" placeholder="예: 기획팀 김하늘" style="font-size:20px">
   ${err ? `<p class="no" style="margin:0;font-weight:700">${esc(err)}</p>` : ''}<button class="pri" style="min-height:60px;font-size:22px">입장하기</button></form>`;
-  $('#jf').onsubmit = e => { e.preventDefault(); pin = $('#jp').value.replace(/\D/g, ''); const n = $('#jn').value.trim(); if (!pin || !n) return toast('PIN과 닉네임을 입력해 주세요'); ls.set('name', n); doJoin(n); };
-  if (!pin) $('#jp').focus(); else $('#jn').focus();
+  $('#jf').onsubmit = e => { e.preventDefault(); const n = $('#jn').value.trim(); if (!n) return toast('닉네임을 입력해 주세요'); ls.set('name', n); doJoin(n); };
+  $('#jn').focus();
 }
 function doJoin(name) {
   sock.emit('join', { pin, name, token }, r => {
