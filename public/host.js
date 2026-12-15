@@ -45,12 +45,11 @@ const send = (a, m = {}) => new Promise(res => sock.emit('host', { a, ...m }, r 
 sock.on('connect', () => {
   clearInterval(wakeT);
   const saved = store.get('host', null);
-  const fresh = () => sock.emit('host:create', {}, r => store.set('host', r));
-  if (saved && !location.hash.includes('new')) sock.emit('host:resume', saved, r => { if (!r.ok) fresh(); else toast('진행 중이던 방에 다시 연결했어요'); });
-  else { history.replaceState(null, '', location.pathname); fresh(); }
+  if (S && saved) return sock.emit('host:resume', saved, r => { if (!r.ok) { S = null; startScreen(); } });
+  startScreen();
 });
 sock.on('disconnect', () => toast('서버 연결이 끊겼어요. 자동으로 다시 연결합니다…'));
-sock.on('h', s => {
+sock.on('h', s => { if (starting) return;
   offset = s.now - Date.now();
   if (s.players) { const before = players.filter(p => p.on).length; players = s.players; if (players.filter(p => p.on).length > before && S && !S.game) SFX.join(); }
   if (s.packs) packs = s.packs;
@@ -84,10 +83,25 @@ const timer = total => `<div class="timer" id="tm" data-total="${total}"><svg vi
 
 /* ---------- render ---------- */
 const app = $('#app'); let lastHTML = '';
+let starting = false;
+function startScreen() {
+  starting = true; for (const id of ['#bQR', '#bBoard', '#bAward']) $(id).hidden = true;
+  const saved = store.get('host', null);
+  lastHTML = ''; $('#cnt').textContent = '방 없음';
+  app.innerHTML = `<div class="start"><div class="sbox"><div class="eb">NEW ROOM</div><h1>방 만들기</h1><p class="mute">행사 이름을 넣고 방을 만들면 참가자용 QR이 생겨요.</p>
+  <form id="cf"><input id="ct" maxlength="30" placeholder="행사 이름 (예: 2026 송년회)" autocomplete="off"><button class="pri" id="cGo">방 만들기</button></form></div>
+  <div id="resume"></div></div>`;
+  $('#ct').focus();
+  $('#cf').onsubmit = e => { e.preventDefault(); $('#cGo').disabled = true; sock.emit('host:create', { title: $('#ct').value.trim() }, r => { starting = false; store.set('host', r); }); };
+  if (saved) sock.emit('host:peek', saved, r => { if (!r?.ok) return; const box = $('#resume'); if (!box) return;
+    box.innerHTML = `<button class="rbox" id="rGo"><span class="eb">이어서 하기</span><b>${esc(r.title || '이름 없는 방')}</b><span class="mute">참가자 ${r.count}명 · ${new Date(r.created).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })} 생성</span></button>`;
+    $('#rGo').onclick = () => sock.emit('host:resume', saved, x => { if (x.ok) starting = false; if (!x.ok) { toast('이 방은 이미 종료되었어요'); box.innerHTML = ''; } }); });
+}
 const joinURL = () => `${location.origin}/?pin=${S.pin}`;
 const mini = () => `<div class="mini" data-qr title="클릭하면 크게 보기"><img src="/qr.svg?pin=${S.pin}" alt="참여 QR"></div>`;
 function render() {
   if (!S) return;
+  for (const id of ['#bQR', '#bBoard', '#bAward']) $(id).hidden = false;
   $('#pinTop').textContent = S.pin; $('#cnt').textContent = `접속 ${S.on}명${S.locked ? ' · 마감' : ''}`;
   let h;
   if (view === 'board') h = board();
@@ -104,7 +118,7 @@ function crowd() {
 }
 function lobby() {
   return `<div class="lobby"><button class="join" data-qr title="클릭하면 크게 보기"><img src="/qr.svg?pin=${S.pin}" alt="참여용 QR 코드"><span class="zoom">⤢ 크게 보기</span></button>
-  <div><div class="row" style="align-items:baseline;gap:16px"><div class="big-count">${S.on}명</div><h2 style="font-size:clamp(28px,3vw,44px)">입장 완료!</h2></div>${crowd()}</div></div>
+  <div>${S.title ? `<div class="rtitle">${esc(S.title)}</div>` : ''}<div class="row" style="align-items:baseline;gap:16px"><div class="big-count">${S.on}명</div><h2 style="font-size:clamp(28px,3vw,44px)">입장 완료!</h2></div>${crowd()}</div></div>
   <div class="sect"><h2>게임 고르기</h2><span class="note">휴대폰이 컨트롤러가 됩니다. Space 또는 → 키로 다음 단계 진행.</span></div>
   <div class="games">${GAMES.map((g, gi) => `<button class="card" data-start="${g.id}" style="--c:var(--t${[0,1,2,4,3,6,5,7][gi % 8]})"><span class="k">${g.k}</span><h3>${g.n}</h3><p>${g.d}</p></button>`).join('')}</div>
   <div class="keys"><span><kbd>Space</kbd>/<kbd>→</kbd> 다음 단계</span><span><kbd>B</kbd> 점수판</span><span><kbd>F</kbd> 전체화면</span><span><kbd>Esc</kbd> 게임 종료</span></div>`;
@@ -280,7 +294,7 @@ addEventListener('keydown', e => {
 });
 function full() { try { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen(); } catch (e) {} }
 $('#bFull').onclick = full;
-$('#bNew').onclick = () => { if (!confirm('새 행사를 시작할까요?\n지금 방의 참가자와 점수는 정리되고, 새 QR이 만들어져요.')) return; location.hash = 'new'; location.reload(); };
+$('#bNew').onclick = () => { if (!confirm('새 방을 만들까요?\n지금 방은 \'이어서 하기\'로 다시 열 수 있어요.')) return; S = null; view = 'main'; startScreen(); };
 $('#bMenu').onclick = e => { e.stopPropagation(); $('#menu').hidden = !$('#menu').hidden; };
 document.addEventListener('click', e => { if (!e.target.closest('#bMenu')) $('#menu').hidden = true; });
 $('#bBoard').onclick = () => { view = 'board'; lastHTML = ''; render(); };

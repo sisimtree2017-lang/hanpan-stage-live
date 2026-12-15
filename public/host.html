@@ -115,6 +115,13 @@ label{display:grid;gap:6px;font-weight:700;font-size:14px}
 #fx{position:fixed;inset:0;pointer-events:none;z-index:50}
 @media(max-width:900px){.lobby{grid-template-columns:1fr}.choices{grid-template-columns:1fr}.mini{display:none}}
 .mini{cursor:zoom-in}
+.start{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;padding:20px}
+.sbox{width:min(640px,100%);background:#fff;color:#24104f;border-radius:28px;padding:40px;box-shadow:0 10px 0 #c9961a,0 40px 100px rgba(0,0,0,.4)}
+.sbox h1{font-size:48px;margin:6px 0 8px}.sbox .mute{color:#6b5fa8;font-size:18px;margin:0 0 22px}
+.start .eb{font-weight:700;font-size:13px;letter-spacing:.3em;color:#ff4f7b}
+#cf{display:flex;gap:10px}#cf input{flex:1;background:#f2effc;color:#24104f;border:2px solid #ddd6f5;font-size:20px;min-height:60px}#cf .pri{min-height:60px;font-size:20px;padding:0 26px}
+.rbox{width:min(640px,100%);display:flex;flex-direction:column;align-items:flex-start;gap:4px;text-align:left;padding:20px 26px;border-radius:20px;background:rgba(255,255,255,.08);border:2px solid rgba(255,255,255,.18)}.rbox b{font-size:24px}.rbox .eb{color:var(--sun)}
+.rtitle{font-family:var(--disp);font-weight:900;font-size:clamp(20px,2vw,30px);color:var(--sun);margin-bottom:4px}
 .menuw{position:relative}.menu{position:absolute;right:0;top:calc(100% + 8px);background:#22106e;border:1px solid var(--line);border-radius:14px;padding:6px;display:flex;flex-direction:column;min-width:190px;box-shadow:0 20px 50px rgba(0,0,0,.45);z-index:20}.menu button{background:transparent;border:0;text-align:left;justify-content:flex-start}.menu button:hover{background:rgba(255,255,255,.12)}
 .qrov{position:fixed;inset:0;z-index:80;background:radial-gradient(1200px 700px at 50% 40%,#3a1fb0,#1a0b56);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:28px;cursor:zoom-out;animation:pop .25s}
 .qrbox{display:flex;align-items:center;gap:clamp(24px,4vw,64px);background:#fff;color:#24104f;border-radius:36px;padding:clamp(20px,3vw,44px);box-shadow:0 12px 0 #c9961a,0 40px 120px rgba(0,0,0,.5)}
@@ -136,7 +143,7 @@ label{display:grid;gap:6px;font-weight:700;font-size:14px}
   <button class="ghost" id="bBoard">점수판</button>
   <button class="hot" id="bAward">시상식</button>
   <div class="menuw"><button class="ghost" id="bMenu" aria-haspopup="true">설정 ▾</button>
-  <div class="menu" id="menu" hidden><button id="bNew">새 행사 시작</button><button id="bTeams">팀 설정</button><button id="bPacks">문제 편집 · AI</button><button id="bSnd">소리 켬</button><button id="bFull">전체화면</button></div></div>
+  <div class="menu" id="menu" hidden><button id="bNew">새 방 만들기</button><button id="bTeams">팀 설정</button><button id="bPacks">문제 편집 · AI</button><button id="bSnd">소리 켬</button><button id="bFull">전체화면</button></div></div>
 </header>
 <main id="app"><div class="center" style="flex:1"><h2>서버에 연결하는 중…</h2><p class="mute" id="wake">무료 서버는 잠들어 있으면 깨어나는 데 30~60초 걸릴 수 있어요.</p></div></main>
 <div id="qrOv" class="qrov" hidden><div class="qrbox"><img id="qrImg" alt="참여용 QR 코드"></div><div class="qrt">휴대폰 카메라로 찍으면 바로 입장</div></div>

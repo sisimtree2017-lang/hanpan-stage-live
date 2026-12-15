@@ -40,8 +40,8 @@ const clip = (s, n) => String(s ?? '').replace(/[\u0000-\u001f<>]/g, '').trim().
 /* ---------------- rooms ---------------- */
 const rooms = new Map();
 function newPin() { let p; do { p = String(1000 + crypto.randomInt(9000)); } while (rooms.has(p)); return p; }
-function makeRoom() {
-  const r = { pin: newPin(), hostToken: rid(16), created: now(), last: now(), locked: false, teamMode: false, teamCount: 4,
+function makeRoom(title) {
+  const r = { title: clip(title, 30) || '', pin: newPin(), hostToken: rid(16), created: now(), last: now(), locked: false, teamMode: false, teamCount: 4,
     teamNames: ['레드', '옐로', '민트', '핑크', '스카이', '퍼플', '오렌지', '라임'], players: new Map(), packs: { ...DEF }, game: null, winners: new Set(), plVer: 1, sent: {} };
   rooms.set(r.pin, r); return r;
 }
@@ -315,7 +315,7 @@ async function runAI(r, m, sock) {
 function plist(r) { return [...r.players.values()].map(p => ({ id: p.id, n: p.name, t: p.team, s: p.score, on: !!p.sid })); }
 function hostView(r, full) {
   const g = r.game, on = connected(r).length;
-  const v = { pin: r.pin, now: now(), locked: r.locked, teamMode: r.teamMode, teamCount: r.teamCount, teamNames: r.teamNames.slice(0, r.teamCount), count: r.players.size, on, ai: !!anthropic, teams: r.teamMode ? teamScores(r) : null };
+  const v = { title: r.title || '', pin: r.pin, now: now(), locked: r.locked, teamMode: r.teamMode, teamCount: r.teamCount, teamNames: r.teamNames.slice(0, r.teamCount), count: r.players.size, on, ai: !!anthropic, teams: r.teamMode ? teamScores(r) : null };
   if (full || r.sent.plVer !== r.plVer) { v.players = plist(r); r.sent.plVer = r.plVer; }
   if (full) v.packs = r.packs;
   if (!g) return v;
@@ -407,13 +407,19 @@ io.on('connection', sock => {
   const liveRoom = () => { let best = null; for (const r of rooms.values()) if (hostOn(r) && (!best || (r.hostSeen || 0) > (best.hostSeen || 0))) best = r; return best; };
   sock.on('host:create', (m, cb) => {
     if (!ok() || typeof cb !== 'function') return;
-    const r = makeRoom(); r.hostSeen = now(); sock.data.pin = r.pin; sock.data.host = true; sock.join('h:' + r.pin);
-    cb({ pin: r.pin, hostToken: r.hostToken }); sock.emit('h', hostView(r, true)); saveSoon();
+    if (sock.data.pin) sock.leave('h:' + sock.data.pin);
+    const r = makeRoom(m?.title); r.hostSeen = now(); sock.data.pin = r.pin; sock.data.host = true; sock.join('h:' + r.pin);
+    cb({ pin: r.pin, hostToken: r.hostToken, title: r.title }); sock.emit('h', hostView(r, true)); saveSoon();
+  });
+  sock.on('host:peek', (m, cb) => {
+    if (!ok() || typeof cb !== 'function') return;
+    const r = rooms.get(String(m?.pin)); if (!r || r.hostToken !== m?.hostToken) return cb({ ok: false });
+    cb({ ok: true, title: r.title || '', count: r.players.size, created: r.created });
   });
   sock.on('host:resume', (m, cb) => {
     if (!ok() || typeof cb !== 'function') return;
     const r = rooms.get(String(m?.pin)); if (!r || r.hostToken !== m?.hostToken) return cb({ ok: false });
-    r.hostSeen = now(); sock.data.pin = r.pin; sock.data.host = true; sock.join('h:' + r.pin); cb({ ok: true }); sock.emit('h', hostView(r, true));
+    if (sock.data.pin && sock.data.pin !== r.pin) sock.leave('h:' + sock.data.pin); r.hostSeen = now(); sock.data.pin = r.pin; sock.data.host = true; sock.join('h:' + r.pin); cb({ ok: true }); sock.emit('h', hostView(r, true));
   });
   sock.on('host', (m, cb) => {
     const r = room(); if (!r || !sock.data.host || !m || !ok()) return; r.hostSeen = now();
@@ -476,7 +482,7 @@ function save() {
   saveT = null;
   try {
     fs.mkdirSync(DATA, { recursive: true });
-    const data = [...rooms.values()].map(r => ({ pin: r.pin, hostToken: r.hostToken, created: r.created, last: r.last, locked: r.locked, teamMode: r.teamMode, teamCount: r.teamCount, teamNames: r.teamNames, packs: r.packs, winners: [...r.winners], players: [...r.players.values()].map(p => ({ token: p.token, id: p.id, name: p.name, team: p.team, score: p.score, joined: p.joined })) }));
+    const data = [...rooms.values()].map(r => ({ title: r.title, pin: r.pin, hostToken: r.hostToken, created: r.created, last: r.last, locked: r.locked, teamMode: r.teamMode, teamCount: r.teamCount, teamNames: r.teamNames, packs: r.packs, winners: [...r.winners], players: [...r.players.values()].map(p => ({ token: p.token, id: p.id, name: p.name, team: p.team, score: p.score, joined: p.joined })) }));
     fs.writeFileSync(path.join(DATA, 'rooms.tmp'), JSON.stringify(data)); fs.renameSync(path.join(DATA, 'rooms.tmp'), path.join(DATA, 'rooms.json'));
   } catch (e) { console.error('save failed', e.message); }
 }
