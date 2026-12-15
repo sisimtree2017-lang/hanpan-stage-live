@@ -18,11 +18,11 @@ header{display:flex;align-items:center;gap:10px;padding:14px 24px;flex-wrap:wrap
 .pinbox big{font-family:var(--disp);font-size:26px;letter-spacing:.14em;background:var(--gold-grad);-webkit-background-clip:text;background-clip:text;color:transparent}
 main{flex:1;display:flex;flex-direction:column;width:100%;max-width:1600px;margin:0 auto;padding:28px 32px}
 /* lobby */
-.lobby{display:grid;grid-template-columns:minmax(0,400px) minmax(0,1fr);gap:40px;align-items:start}
-.join{background:linear-gradient(180deg,#f7f8fc,#e8eaf3);color:#24104f;border-radius:20px;padding:26px 24px 22px;text-align:center;box-shadow:0 0 0 1px rgba(255,210,63,.7),0 0 0 7px var(--bg),0 0 0 8px rgba(54,214,255,.35),0 30px 80px rgba(0,0,0,.55)}
+.lobby{display:grid;grid-template-columns:minmax(0,340px) minmax(0,1fr);gap:40px;align-items:start}
+.join{display:block;width:100%;background:#fff;color:#24104f;border:0;border-radius:24px;padding:22px 22px 16px;text-align:center;box-shadow:0 8px 0 #c9961a,0 30px 70px rgba(0,0,0,.4);cursor:zoom-in;position:relative}.join:hover{background:#fff;transform:translateY(-2px)}.join .zoom{position:absolute;top:12px;right:14px;font-size:13px;font-weight:700;color:#7a6fb0}
 .join img{width:100%;max-width:340px;aspect-ratio:1;display:block;margin:0 auto}
 .join .u{font-weight:500;letter-spacing:.02em;color:#5b5f73;font-size:clamp(16px,1.6vw,22px);word-break:break-all}
-.join .p{font-family:var(--disp);font-size:clamp(54px,6vw,84px);letter-spacing:.16em;line-height:1.1;margin:4px 0 6px;color:#24104f}
+.join .p{font-family:var(--disp);font-weight:900;font-size:clamp(48px,5vw,72px);letter-spacing:.16em;line-height:1.1;margin:6px 0 0;color:#24104f}
 .crowd{display:flex;flex-wrap:wrap;gap:8px;align-content:flex-start;min-height:200px;margin-top:22px}
 .chip{padding:7px 16px;border-radius:999px;background:var(--c,rgba(255,255,255,.06));color:var(--fc,var(--ink));font-weight:500;font-size:17px;animation:pop .35s;border:1px solid rgba(255,255,255,.1);min-height:0}
 .chip.off{opacity:.35}
@@ -114,6 +114,16 @@ label{display:grid;gap:6px;font-weight:700;font-size:14px}
 .keys kbd{background:rgba(255,255,255,.15);border-radius:6px;padding:1px 7px;font:700 12px "IBM Plex Sans KR";color:#fff}
 #fx{position:fixed;inset:0;pointer-events:none;z-index:50}
 @media(max-width:900px){.lobby{grid-template-columns:1fr}.choices{grid-template-columns:1fr}.mini{display:none}}
+.mini{cursor:zoom-in}
+.qrov{position:fixed;inset:0;z-index:80;background:radial-gradient(1200px 700px at 50% 40%,#3a1fb0,#1a0b56);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:28px;cursor:zoom-out;animation:pop .25s}
+.qrbox{display:flex;align-items:center;gap:clamp(24px,4vw,64px);background:#fff;color:#24104f;border-radius:36px;padding:clamp(20px,3vw,44px);box-shadow:0 12px 0 #c9961a,0 40px 120px rgba(0,0,0,.5)}
+.qrbox img{width:min(78vh,52vw);aspect-ratio:1;display:block}
+.qri{display:flex;flex-direction:column;align-items:flex-start}
+.qrk{font-weight:700;font-size:clamp(16px,1.6vw,24px);color:#7a6fb0}
+.qru{font-weight:700;font-size:clamp(20px,2.2vw,34px);word-break:break-all;max-width:30vw}
+.qrp{font-family:var(--disp);font-weight:900;font-size:clamp(70px,9vw,150px);letter-spacing:.12em;line-height:1}
+.qrx{color:var(--mute);font-size:16px}
+@media(max-aspect-ratio:1/1){.qrbox{flex-direction:column}.qrbox img{width:min(80vw,60vh)}.qri{align-items:center}.qru{max-width:80vw}}
 </style>
 </head>
 <body>
@@ -121,6 +131,7 @@ label{display:grid;gap:6px;font-weight:700;font-size:14px}
   <div class="logo"><b>한</b><div><span>한판 스테이지<em>LIVE</em></span><small>진행 화면 · 대형 스크린에 띄워 주세요</small></div></div>
   <div class="pinbox" id="pinbox" hidden>PIN <big id="pinTop">----</big></div>
   <span class="pill" id="cnt">접속 0명</span>
+  <button class="pri" id="bQR">QR 보기</button>
   <button class="ghost" id="bTeams">팀 설정</button>
   <button class="ghost" id="bPacks">문제·AI</button>
   <button class="ghost" id="bBoard">점수판</button>
@@ -129,6 +140,7 @@ label{display:grid;gap:6px;font-weight:700;font-size:14px}
   <button class="ghost" id="bFull">전체화면</button>
 </header>
 <main id="app"><div class="center" style="flex:1"><h2>서버에 연결하는 중…</h2><p class="mute" id="wake">무료 서버는 잠들어 있으면 깨어나는 데 30~60초 걸릴 수 있어요.</p></div></main>
+<div id="qrOv" class="qrov" hidden><div class="qrbox"><img id="qrImg" alt="참여용 QR 코드"><div class="qri"><div class="qrk">휴대폰 카메라로 찍어 입장</div><div class="qru" id="qrUrl"></div><div class="qrk" style="margin-top:18px">PIN</div><div class="qrp" id="qrPin"></div></div></div><div class="qrx">아무 곳이나 누르거나 Esc를 누르면 닫혀요</div></div>
 <canvas id="fx"></canvas>
 <div class="toast" id="toast"></div>
 

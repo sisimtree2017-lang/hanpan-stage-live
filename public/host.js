@@ -85,7 +85,7 @@ const timer = total => `<div class="timer" id="tm" data-total="${total}"><svg vi
 /* ---------- render ---------- */
 const app = $('#app'); let lastHTML = '';
 const joinURL = () => `${location.origin}/?pin=${S.pin}`;
-const mini = () => `<div class="mini"><img src="/qr.svg?pin=${S.pin}" alt="참여 QR"><div><small>${esc(location.host)}</small><big>${S.pin}</big></div></div>`;
+const mini = () => `<div class="mini" data-qr title="클릭하면 크게 보기"><img src="/qr.svg?pin=${S.pin}" alt="참여 QR"><div><small>${esc(location.host)}</small><big>${S.pin}</big></div></div>`;
 function render() {
   if (!S) return;
   $('#pinbox').hidden = false; $('#pinTop').textContent = S.pin; $('#cnt').textContent = `접속 ${S.on}명${S.locked ? ' · 마감' : ''}`;
@@ -103,7 +103,7 @@ function crowd() {
   return `<div class="crowd">${on.slice(-150).map(p => `<span class="chip">${esc(p.n)}</span>`).join('')}${on.length > 150 ? `<span class="chip">외 ${on.length - 150}명</span>` : ''}</div>`;
 }
 function lobby() {
-  return `<div class="lobby"><div class="join"><img src="/qr.svg?pin=${S.pin}" alt="참여용 QR 코드"><div class="u">${esc(location.host)}</div><div class="p">${S.pin}</div><div style="font-weight:700">카메라로 QR을 찍거나, 주소에 들어가 PIN을 입력하세요</div></div>
+  return `<div class="lobby"><button class="join" data-qr title="클릭하면 크게 보기"><img src="/qr.svg?pin=${S.pin}" alt="참여용 QR 코드"><div class="p">${S.pin}</div><span class="zoom">⤢ 크게 보기</span></button>
   <div><div class="row" style="align-items:baseline;gap:16px"><div class="big-count">${S.on}명</div><h2 style="font-size:clamp(28px,3vw,44px)">입장 완료!</h2></div>${crowd()}</div></div>
   <div class="sect"><h2>게임 고르기</h2><span class="note">휴대폰이 컨트롤러가 됩니다. Space 또는 → 키로 다음 단계 진행.</span></div>
   <div class="games">${GAMES.map((g, gi) => `<button class="card" data-start="${g.id}" style="--c:var(--t${[0,1,2,4,3,6,5,7][gi % 8]})"><span class="k">${g.k}</span><h3>${g.n}</h3><p>${g.d}</p></button>`).join('')}</div>
@@ -264,8 +264,15 @@ app.addEventListener('click', async e => {
   if (a === 'draw' || (a === 'next' && S.game?.id === 'draw')) return send('draw');
   send(a);
 });
+const qrOv = $('#qrOv');
+function showQR(on) { if (!S) return; if (on) { $('#qrImg').src = `/qr.svg?pin=${S.pin}`; $('#qrUrl').textContent = location.host; $('#qrPin').textContent = S.pin; } qrOv.hidden = !on; }
+$('#bQR').onclick = () => showQR(qrOv.hidden);
+qrOv.onclick = () => showQR(false);
+document.addEventListener('click', e => { if (e.target.closest('[data-qr]')) showQR(true); });
 addEventListener('keydown', e => {
   if (e.target.closest('input,textarea,select') || document.querySelector('dialog[open]')) return;
+  if (!qrOv.hidden && (e.key === 'Escape' || e.key === 'q' || e.key === 'Q' || e.key === ' ')) { e.preventDefault(); return showQR(false); }
+  if (e.key === 'q' || e.key === 'Q') return showQR(true);
   if (e.key === 'f' || e.key === 'F') return full();
   if (e.key === 'b' || e.key === 'B') { view = view === 'board' ? 'main' : 'board'; lastHTML = ''; return render(); }
   if (e.key === 'Escape') { if (view !== 'main') { view = 'main'; lastHTML = ''; return render(); } if (S?.game) send('end'); return; }
