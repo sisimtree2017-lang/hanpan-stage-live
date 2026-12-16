@@ -10,6 +10,7 @@ const CATS = [
   { k: ['운동회'], n: '운동회 10종목', i: '🏅', d: '휴대폰으로 당기고 던지고 외치는 팀 대항전', t: 0 },
   { k: ['퀴즈'], n: '넌센스 퀴즈', i: '🧠', d: '아재개그·말장난 문제. 문제 편집이나 AI로 바꿀 수 있어요', t: 4 },
   { k: ['투표', '무대'], n: '소통 · 투표', i: '💬', d: '모두의 생각을 모으고 무대를 띄우는 게임', t: 2 },
+  { k: ['퍼즐'], n: '두뇌 퍼즐', i: '🧩', d: '같은 문제를 모두 함께, 먼저 푼 순서대로 득점', t: 5 },
   { k: ['액션'], n: '미니 액션', i: '⚡', d: '짧게 분위기를 띄우는 개인전', t: 1 }
 ];
 // tm: [짧게, 보통, 길게] 초. 팀 대항(side): 팀 모드가 꺼져 있으면 청팀·홍팀으로 자동 반반
@@ -30,22 +31,49 @@ const GAMES = [
   { id: 'emo', k: '퀴즈', n: '이모지 퀴즈', d: '이모지만 보고 단어·속담 맞히기. 입력형.', tm: [15, 25, 35], q: 1 },
   { id: 'bal', k: '투표', n: '밸런스 투표', d: '실시간으로 갈리는 여론. 소수파에게 보너스 점수.', tm: [8, 12, 20], q: 1 },
   { id: 'liar', k: '무대', n: '라이어 찾기', d: '무대에 뽑힌 몇 명 중 한 명만 단어를 모른다. 객석이 투표로 찾기.' },
+  { id: 'cube', k: '퍼즐', n: '큐브 맞추기', d: '3×3 판의 가로·세로 줄을 밀어서 큰 화면의 목표 무늬와 똑같이. 3라운드, 점점 어려워져요.', tm: [45, 60, 90] },
+  { id: 'match', k: '퍼즐', n: '성냥개비 옮기기', d: '틀린 식에서 성냥개비 딱 하나만 옮겨 맞는 식으로! 3라운드, 먼저 푼 순서대로.', tm: [30, 45, 60] },
   { id: 'throw', k: '액션', n: '눈덩이 던지기', d: '휴대폰을 위로 쓸어 던져 과녁 명중. 바람을 읽어라. 3라운드.', tm: [10, 15, 20] },
   { id: 'react', k: '액션', n: '반응속도 대결', d: '초록불이 켜지는 순간 터치. 부정출발은 실격.' },
 ];
+/* 큐브·성냥개비 그림 (참가자 화면과 같은 모양) */
+const CUBEC = ['#ff4f7b', '#ffd23f', '#2fe0a8', '#38b6ff'];
+const cubeGrid = (b, cls = '') => `<div class="cube ${cls}">${[...b].map(v => `<i style="background:${CUBEC[+v]}"></i>`).join('')}</div>`;
+const SEGXY = { a: [10, 0, 50, 0], b: [58, 6, 58, 44], c: [58, 56, 58, 94], d: [10, 100, 50, 100], e: [2, 56, 2, 94], f: [2, 6, 2, 44], g: [10, 50, 50, 50] };
+const EQX = [10, 160, 310];
+function eqSlots() { const out = []; EQX.forEach((x0, k) => 'abcdefg'.split('').forEach((sg, j) => { const [x1, y1, x2, y2] = SEGXY[sg]; out[(k === 0 ? 0 : k === 1 ? 8 : 15) + j] = [x0 + x1, y1, x0 + x2, y2]; })); out[7] = [115, 30, 115, 70]; return out; }
+const SLOTS = eqSlots();
+const stick = ([x1, y1, x2, y2], cls = '') => `<g class="mst ${cls}"><line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/><circle cx="${x1}" cy="${y1}" r="5.5"/></g>`;
+function eqSVG(st, hi) { // hi: 이 위치를 강조(정답 공개 때 옮긴 성냥)
+  return `<svg class="eq" viewBox="-12 -14 412 130">${SLOTS.map((xy, i) => st[i] === '1' ? stick(xy, hi && hi[i] ? 'hi' : '') : (hi && hi[i] ? `<line class="ghost" x1="${xy[0]}" y1="${xy[1]}" x2="${xy[2]}" y2="${xy[3]}"/>` : '')).join('')}
+  ${stick([95, 50, 135, 50])}${stick([250, 40, 290, 40])}${stick([250, 60, 290, 60])}</svg>`;
+}
 const QIDS = ['quiz', 'ox', 'bal', 'cho', 'emo', 'math', 'sync'];
 const HANDS = { R: '✊', S: '✌️', P: '🖐️' }, HN = { R: '바위', S: '가위', P: '보' };
 const FMT = { quiz: '질문 | 보기1 | 보기2 | 보기3 | 보기4 | 정답번호', ox: '질문 | O 또는 X | 해설', bal: 'A 선택지 | B 선택지', cho: '정답 | 힌트', emo: '이모지 | 정답', liar: '# 카테고리, 다음 줄부터 단어' };
 
-/* ---------- sound ---------- */
-let ac = null;
-const tone = (f, d = .12, type = 'square', v = .08, w = 0) => { if (!sound) return; try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); const t = ac.currentTime + w, o = ac.createOscillator(), g = ac.createGain(); o.type = type; o.frequency.setValueAtTime(f, t); g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(.0001, t + d); o.connect(g).connect(ac.destination); o.start(t); o.stop(t + d + .02); } catch (e) {} };
-const SFX = { tick: () => tone(880, .06, 'square', .05), end: () => { tone(220, .5, 'sawtooth', .12); tone(165, .7, 'sawtooth', .1, .15); }, join: () => tone(1320, .05, 'triangle', .05),
-  reveal: () => [523, 659, 784, 1047].forEach((f, i) => tone(f, .18, 'triangle', .12, i * .07)), fan: () => [523, 523, 659, 784, 659, 784, 1047].forEach((f, i) => tone(f, .22, 'triangle', .13, i * .13)),
-  go: () => { tone(440, .15, 'square', .1); tone(880, .3, 'square', .1, .15); }, roll: () => tone(600 + Math.random() * 400, .03, 'square', .04) };
-$('#bSnd').textContent = sound ? '소리 켬' : '소리 끔';
-$('#bSnd').onclick = () => { sound = !sound; store.set('sound', sound); $('#bSnd').textContent = sound ? '소리 켬' : '소리 끔'; };
-
+/* ---------- sound (audio.js) ---------- */
+const { SFX } = window.AUD;
+const sndLbl = () => { $('#bSnd').textContent = AUD.A.sound ? '효과음 켬' : '효과음 끔'; $('#bBgm').textContent = AUD.A.music ? '배경음악 켬' : '배경음악 끔'; };
+sndLbl();
+$('#bSnd').onclick = () => { AUD.setSound(!AUD.A.sound); sndLbl(); };
+$('#bBgm').onclick = () => { AUD.setMusic(!AUD.A.music); sndLbl(); };
+const PLAYING = ['go', 'q', 'vote', 'count', 'wait', 'spin'];
+const musicFor = s => !s ? 'lobby' : s.game && PLAYING.includes(s.game.phase) ? 'game' : 'lobby';
+// 게임 중 실시간 변화에 맞춘 효과음
+function liveFx(a, b) {
+  const x = a?.game, y = b.game; if (!x || !y || x.id !== y.id || y.phase !== 'go' && y.phase !== 'q') return;
+  const sum = v => (v || []).reduce((s, n) => s + (+n || 0), 0);
+  if (y.id === 'bak') { if (sum(y.hits) > sum(x.hits)) SFX.pop(); (y.pct || []).forEach((p, i) => { if (p >= 100 && (x.pct?.[i] || 0) < 100) { SFX.boom(); confetti(120); } }); }
+  if (y.id === 'flip' && y.board !== x.board) SFX.blip();
+  if (y.id === 'tug' && sum(y.pull) > sum(x.pull)) SFX.pull();
+  if (y.id === 'run' && (y.finish || []).length > (x.finish || []).length) SFX.ding();
+  if ((y.id === 'cube' || y.id === 'match') && (y.solved || 0) > (x.solved || 0)) SFX.ding();
+  if ((y.id === 'cho' || y.id === 'emo') && (y.correct || 0) > (x.correct || 0)) SFX.ding();
+  if (y.phase === 'q' && (y.answered || 0) > (x.answered || 0) && y.i === x.i) SFX.blip();
+  if (y.id === 'rps' && (y.done || 0) > (x.done || 0)) SFX.blip();
+  if (y.id === 'throw' && (y.thrown || 0) > (x.thrown || 0)) SFX.whoosh();
+}
 let tt; const toast = m => { const e = $('#toast'); e.textContent = m; e.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => e.classList.remove('on'), 2400); };
 
 /* ---------- confetti ---------- */
@@ -68,14 +96,14 @@ sock.on('h', s => { if (starting) return;
   offset = s.now - Date.now();
   if (s.players) { const before = players.filter(p => p.on).length; players = s.players; if (players.filter(p => p.on).length > before && S && !S.game) SFX.join(); }
   if (s.packs) packs = s.packs;
-  const prev = S; S = s; onChange(prev, s); render();
+  const prev = S; S = s; onChange(prev, s); liveFx(prev, s); AUD.bgm(view === 'award' ? 'lobby' : musicFor(s)); render();
 });
 sock.on('ai', r => { stat(r.ok ? `완료! ${r.n}개가 준비됐어요. 아래에서 확인하고 고칠 수 있습니다.` : r.msg, !r.ok); if (r.ok) { packs[r.game] = r.text; if ($('#pGame').value === r.game) $('#pText').value = r.text; } $('#pAI').disabled = $('#pAIadd').disabled = false; });
 
 function onChange(a, b) {
   const pa = a?.game?.phase, pb = b.game?.phase, ka = a?.game && a.game.id + a.game.i + (a.game.round || ''), kb = b.game && b.game.id + b.game.i + (b.game.round || '');
   if (pa === pb && ka === kb) return;
-  if (pb === 'rev' || pb === 'end' || pb === 'won') { SFX.reveal(); if (pb !== 'rev') confetti(160); }
+  if (pb === 'rev' || pb === 'end' || pb === 'won') { AUD.duck(pb === 'rev' ? 2 : 3.5); if (b.game.id === 'rps' && pb === 'rev') SFX.drum(); else if (pb === 'won' || pb === 'end') SFX.fan(); else SFX.reveal(); if (pb !== 'rev') confetti(160); }
   if (pb === 'go' || (pb === 'q' && ka !== kb)) SFX.go();
   if (pb === 'spin') slotStart(b.game);
   lastTick = -1;
@@ -100,7 +128,7 @@ const timer = total => `<div class="timer" id="tm" data-total="${total}"><svg vi
 const app = $('#app'); let lastHTML = '';
 let starting = false;
 function startScreen() {
-  starting = true; for (const id of ['#bQR', '#bBoard', '#bAward']) $(id).hidden = true;
+  starting = true; for (const id of ['#bQR', '#bBoard', '#bAward']) $(id).hidden = true; AUD.bgm('lobby');
   const saved = store.get('host', null);
   lastHTML = ''; $('#cnt').textContent = '방 없음';
   app.innerHTML = `<div class="start"><div class="sbox"><div class="eb">NEW ROOM</div><h1>방 만들기</h1><p class="mute">행사 이름을 넣고 방을 만들면 참가자용 QR이 생겨요.</p>
@@ -146,7 +174,9 @@ function primary(g) {
   const M = {
     q: { q: g.id === 'bal' || g.id === 'sync' ? '결과 공개' : '정답 공개', rev: last ? '게임 결과' : '다음 문제' },
     rps: { intro: '1라운드 시작', go: '라운드 마감', rev: g.last ? '최종 결과' : `${(g.round || 0) + 1}라운드 시작` },
-    bak: { intro: '시작!', go: '경기 종료', rev: '게임 결과' }, flip: { intro: '시작!', go: '경기 종료', rev: '게임 결과' }, shout: { intro: '시작!', go: '경기 종료', rev: '게임 결과' },
+    bak: { intro: '시작!', go: '경기 종료', rev: '게임 결과' },
+    cube: { intro: '1라운드 시작', go: '라운드 마감', rev: g.last ? '최종 결과' : `${(g.round || 0) + 1}라운드 시작` },
+    match: { intro: '1라운드 시작', go: '라운드 마감', rev: g.last ? '최종 결과' : `${(g.round || 0) + 1}라운드 시작` }, flip: { intro: '시작!', go: '경기 종료', rev: '게임 결과' }, shout: { intro: '시작!', go: '경기 종료', rev: '게임 결과' },
     liar: { show: '투표 시작', vote: '결과 공개', rev: '한 판 더' },
     run: { intro: '출발!', go: '경기 종료', rev: '게임 결과' }, tug: { intro: '시작!', go: '경기 종료', rev: '게임 결과' },
     throw: { intro: '1라운드 시작', go: '라운드 종료', rev: `${(g.round || 0) + 1}라운드 시작` },
@@ -204,6 +234,15 @@ function stage(g) {
       if (g.phase === 'intro') body = `<div class="q">파워 사운드 함성 대결</div><p class="mute" style="font-size:22px">${sideNote()} 휴대폰에서 마이크를 허용하고 함성을 지르세요! 소리가 클수록 팀 에너지가 차오릅니다. 터치는 점수가 없어요. 인원 수로 나눠 공정하게 계산합니다.</p>`;
       else if (g.phase === 'count') body = countView(g) + sidePills(g);
       else { const mx = Math.max(100, ...(g.pow || [0])); body = `<div class="sides">${g.sideNames.map((n, i) => { const v = g.pow?.[i] || 0; return `<div class="sd" style="--c:${TC(g.sideC[i])}"><div class="vg tall"><i style="height:${v / mx * 100}%"></i><b>${v}</b></div><h3>${esc(n)}</h3><small>${g.sideN[i]}명</small></div>`; }).join('')}</div>${g.phase === 'go' ? '<div class="q">더 크게!!</div>' : winLine(g)}`; }
+      break; }
+    case 'cube': case 'match': {
+      info = g.round ? `${g.round} / ${g.rounds} 라운드` : '';
+      if (g.phase === 'intro') body = g.id === 'cube' ? `<div class="q">큐브 맞추기</div><p class="mute" style="font-size:22px">휴대폰의 3×3 판에서 ▶ 버튼은 가로줄을, ▼ 버튼은 세로줄을 한 칸씩 밀어요. 큰 화면의 목표 무늬와 똑같이 만들면 끝! 먼저 맞춘 순서대로 점수, 3라운드.</p>${cubeGrid('012312030', 'mid')}`
+        : `<div class="q">성냥개비 옮기기</div><p class="mute" style="font-size:22px">틀린 식이 나옵니다. 휴대폰에서 성냥개비 하나를 눌러 집고, 빈 자리를 눌러 옮겨 놓으세요. 딱 한 개만 옮겨 맞는 식을 만들면 정답! 먼저 푼 순서대로 점수, 3라운드.</p>`;
+      else if (g.phase === 'go') body = (g.id === 'cube' ? `<div class="mute" style="font-size:22px">목표 무늬</div>${cubeGrid(g.target || '', 'big')}` : `<div class="mute" style="font-size:24px">성냥개비 <b style="color:var(--sun)">한 개</b>만 옮겨 식을 맞게!</div>${eqSVG(g.st || '')}`)
+        + `<div class="stat"><div><b>${g.solved}</b><small>/ ${S.on}명 성공</small></div></div><div class="row" style="justify-content:center">${(g.firsts || []).map((n, i) => `<span class="pill" style="${i < 3 ? 'background:var(--sun);color:#111' : ''}">${i + 1}. ${esc(n)}</span>`).join('')}</div>`;
+      else { let ans = ''; if (g.id === 'match' && g.sol) { const hi = [...g.sol].map((v, i) => v !== g.st[i]); ans = `<div class="mute" style="font-size:22px">정답 예시</div>${eqSVG(g.sol, hi)}`; } else if (g.id === 'cube') ans = cubeGrid(g.target || '', 'mid');
+        body = `<div class="q" style="font-size:clamp(26px,3vw,44px)">${g.round}라운드 · ${g.solved}명 성공</div>${ans}${rankList(g.top, x => (x.ms / 1000).toFixed(1) + '초')}`; }
       break; }
     case 'cho': case 'emo': {
       const rv = g.phase === 'rev';
@@ -287,7 +326,7 @@ const countView = g => `<div class="huge" id="cd">3</div>`;
 const sideNote = () => S.teamMode ? `${S.teamCount}팀이 그대로 겨룹니다.` : '참가자를 청팀과 홍팀으로 반씩 나눕니다.';
 const sidePills = g => `<div class="row" style="justify-content:center">${(g.sideNames || []).map((n, i) => `<span class="pill" style="font-size:24px;background:${TC(g.sideC[i])};color:#111">${esc(n)} ${g.sideN?.[i] || 0}명</span>`).join('')}</div>`;
 const winLine = g => g.phase === 'rev' && g.win ? `<div class="q">${g.win.length ? g.win.map(i => esc(g.sideNames[i])).join(' · ') + ' 승리!' : '무승부!'}</div>` : '';
-setInterval(() => { const c = $('#cd'); if (c && S?.game?.endsAt) c.textContent = Math.max(1, Math.ceil((S.game.endsAt - (Date.now() + offset)) / 1000)); }, 100);
+let cdLast = 0; setInterval(() => { const c = $('#cd'); if (!(c && S?.game?.endsAt)) { cdLast = 0; return; } const n = Math.max(1, Math.ceil((S.game.endsAt - (Date.now() + offset)) / 1000)); c.textContent = n; if (n !== cdLast) { cdLast = n; SFX.count(n); } }, 100);
 
 /* slot machine for draw */
 let slotT = null;
@@ -320,7 +359,7 @@ function awardView() {
 const dS = document.createElement('dialog'); dS.id = 'dSetup'; document.body.append(dS);
 function setup(id) {
   const g = GAMES.find(x => x.id === id), no = GAMES.indexOf(g) + 1, c = CATS.find(c => c.k.includes(g.k)); let pick = 1;
-  const tmTxt = g.q ? '문제당' : (['rps'].includes(id) ? '라운드당' : '경기 시간');
+  const tmTxt = g.q ? '문제당' : (['rps', 'cube', 'match', 'throw'].includes(id) ? '라운드당' : '경기 시간');
   dS.innerHTML = `<form method="dialog" class="setup" style="--c:var(--t${c.t})"><div class="sh"><span class="k">${String(no).padStart(2, '0')}</span><span class="mute">${c.n}</span></div><h2>${esc(g.n)}</h2><p class="rule">${esc(g.d)}</p>
   ${g.side ? `<p class="note">${S?.teamMode && (id !== 'tug' || S.teamCount === 2) ? `팀 모드 켜짐: ${S.teamCount}팀 대항전` : '팀 모드 꺼짐: 청팀·홍팀으로 자동 반반 (설정 > 팀 설정에서 바꿀 수 있어요)'}</p>` : ''}
   ${g.tm ? `<div class="tmsel"><span class="mute">${tmTxt}</span>${['짧게', '보통', '길게'].map((t, k) => `<button type="button" data-tm="${k}" class="${k === 1 ? 'on' : ''}">${t}<small>${g.tm[k]}초</small></button>`).join('')}</div>` : ''}
@@ -364,7 +403,7 @@ $('#bNew').onclick = () => { if (!confirm('새 방을 만들까요?\n지금 방�
 $('#bMenu').onclick = e => { e.stopPropagation(); $('#menu').hidden = !$('#menu').hidden; };
 document.addEventListener('click', e => { if (!e.target.closest('#bMenu')) $('#menu').hidden = true; });
 $('#bBoard').onclick = () => { view = 'board'; lastHTML = ''; render(); };
-$('#bAward').onclick = () => { view = 'award'; lastHTML = ''; render(); setTimeout(() => { SFX.fan(); confetti(240); }, 1500); };
+$('#bAward').onclick = () => { view = 'award'; lastHTML = ''; render(); SFX.drum(); AUD.duck(4); setTimeout(() => { SFX.fan(); confetti(240); }, 1500); };
 document.querySelectorAll('[data-close]').forEach(b => b.onclick = () => b.closest('dialog').close());
 
 /* team dialog */

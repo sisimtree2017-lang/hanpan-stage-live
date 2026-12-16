@@ -287,6 +287,52 @@ R.shout = g => {
   loops.push(setInterval(() => { if (!mic) return; const v = micLvl(); acc += v; n++; const l = $('#sl'), sv = $('#sv'); if (l) l.style.height = Math.round(v * 100) + '%'; if (sv) sv.textContent = Math.round(v * 100); }, 60));
   loops.push(setInterval(() => { if (!n) return; const avg = acc / n; acc = 0; n = 0; sock.emit('shout', avg); tot += avg * 4; const m = $('#sm'); if (m) m.textContent = Math.round(tot); if (avg > .5) buzz(10); }, 200));
 };
+/* ---------- 두뇌 퍼즐 ---------- */
+const CUBEC = ['#ff4f7b', '#ffd23f', '#2fe0a8', '#38b6ff'];
+const cubeHTML = (b, cls = '') => `<div class="cube ${cls}">${[...b].map(v => `<i style="background:${CUBEC[+v]}"></i>`).join('')}</div>`;
+function cubeMove(b, m) { const k = +m[1], a = b.slice(), ix = m[0] === 'r' ? [k * 3, k * 3 + 1, k * 3 + 2] : [k, 3 + k, 6 + k], v = ix.map(i => b[i]); a[ix[0]] = v[2]; a[ix[1]] = v[0]; a[ix[2]] = v[1]; return a; }
+const puzDone = (g, what) => `<div class="card center" style="flex:1"><div class="note">${g.round} / ${g.rounds} 라운드</div><div class="big ok">${g.place}등!</div><p class="mid">${(g.mine / 1000).toFixed(1)}초 만에 ${what}</p><p class="mute">다른 사람을 기다리는 중</p></div>`;
+const puzRev = (g, extra = '') => { app.innerHTML = `<div class="card center" style="flex:1"><div class="note">${g.round}라운드 결과</div><div class="big ${g.place ? 'ok' : ''}">${g.place ? g.place + '등' : '아쉬워요'}</div>${g.place ? `<p class="mid">${(g.mine / 1000).toFixed(1)}초</p>` : '<p class="mute">이번 라운드는 시간 안에 못 풀었어요</p>'}${extra}</div>`; if (g.place) buzzOnce(g.id + g.round, OK_B); };
+R.cube = g => {
+  if (g.phase === 'intro') { app.innerHTML = waitCard('큐브 맞추기', '▶는 가로줄, ▼는 세로줄을 한 칸씩 밀어요. 목표 무늬와 똑같이!'); return; }
+  if (g.phase === 'rev') return puzRev(g, cubeHTML(g.target, 'sm'));
+  if (g.place) { buzzOnce('cube' + g.round, OK_B); app.innerHTML = puzDone(g, '완성!'); return; }
+  let b = [...g.start].map(Number), mv = [];
+  const draw = () => {
+    app.innerHTML = `<div class="gbar"><span class="gname">${esc(g.name)}</span><span class="pill">${g.round}/${g.rounds}</span>${timerPill()}</div>
+    <div class="cubetop"><span class="note">목표</span>${cubeHTML(g.target, 'sm')}<span class="note">${mv.length}번 움직임</span><button class="ghost" id="cr">처음부터</button></div>
+    <div class="cubeplay">${b.map((v, i) => `<i style="background:${CUBEC[v]}"></i>${i % 3 === 2 ? `<button data-m="r${(i - 2) / 3}">▶</button>` : ''}`).join('')}${[0, 1, 2].map(k => `<button data-m="c${k}">▼</button>`).join('')}</div>`;
+    app.querySelectorAll('[data-m]').forEach(x => x.addEventListener('pointerdown', e => { e.preventDefault(); buzz(8); b = cubeMove(b, x.dataset.m); mv.push(x.dataset.m); if (b.join('') === g.target) { buzz(OK_B); sock.emit('cube', mv); } draw(); }));
+    $('#cr').onclick = () => { b = [...g.start].map(Number); mv = []; draw(); };
+  };
+  draw();
+};
+const SEGXY = { a: [10, 0, 50, 0], b: [58, 6, 58, 44], c: [58, 56, 58, 94], d: [10, 100, 50, 100], e: [2, 56, 2, 94], f: [2, 6, 2, 44], g: [10, 50, 50, 50] };
+const SLOTS = (() => { const out = []; [10, 160, 310].forEach((x0, k) => 'abcdefg'.split('').forEach((sg, j) => { const [x1, y1, x2, y2] = SEGXY[sg]; out[(k === 0 ? 0 : k === 1 ? 8 : 15) + j] = [x0 + x1, y1, x0 + x2, y2]; })); out[7] = [115, 30, 115, 70]; return out; })();
+const stickS = ([x1, y1, x2, y2], cls = '') => `<g class="mst ${cls}"><line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/><circle cx="${x1}" cy="${y1}" r="5.5"/></g>`;
+function eqPhone(st, sel, play, hi) {
+  return `<svg class="eq" viewBox="-12 -14 412 130">${SLOTS.map((xy, i) => (st[i] === '1' ? stickS(xy, (sel === i ? 'sel' : '') + (hi && hi[i] ? ' hi' : '')) : play ? `<line class="slot" x1="${xy[0]}" y1="${xy[1]}" x2="${xy[2]}" y2="${xy[3]}"/>` : '')
+    + (play ? `<line class="hit" data-s="${i}" x1="${xy[0]}" y1="${xy[1]}" x2="${xy[2]}" y2="${xy[3]}"/>` : '')).join('')}${stickS([95, 50, 135, 50])}${stickS([250, 40, 290, 40])}${stickS([250, 60, 290, 60])}</svg>`;
+}
+R.match = g => {
+  if (g.phase === 'intro') { app.innerHTML = waitCard('성냥개비 옮기기', '성냥개비 하나를 눌러 집고, 빈 자리를 눌러 놓으세요. 딱 한 개만!'); return; }
+  if (g.phase === 'rev') { const hi = g.sol ? [...g.sol].map((v, i) => v !== g.st[i]) : null; return puzRev(g, g.sol ? `<div class="note" style="margin-top:8px">정답 예시</div>${eqPhone(g.sol, -1, false, hi)}` : ''); }
+  if (g.place) { buzzOnce('match' + g.round, OK_B); app.innerHTML = puzDone(g, '정답!'); return; }
+  let st = g.st, sel = -1, moved = false;
+  const draw = msg => {
+    app.innerHTML = `<div class="gbar"><span class="gname">${esc(g.name)}</span><span class="pill">${g.round}/${g.rounds}</span>${timerPill()}</div>
+    <div class="card center" style="gap:6px"><div class="mid">${sel < 0 ? '옮길 성냥개비를 누르세요' : '놓을 빈 자리를 누르세요'}</div><p class="note" style="margin:0">딱 한 개만 옮겨 맞는 식으로!${g.tries ? ` · 시도 ${g.tries}번` : ''}</p></div>
+    <div class="eqbox">${eqPhone(st, sel, !moved)}</div>${msg ? `<p class="${msg[0]}" style="text-align:center;font-weight:900;font-size:22px;margin:0">${msg[1]}</p>` : ''}<button class="ghost" id="mr" style="min-height:52px">되돌리기</button>`;
+    app.querySelectorAll('.hit').forEach(h => h.addEventListener('pointerdown', e => { e.preventDefault(); if (moved) return; const i = +h.dataset.s;
+      if (st[i] === '1') { sel = sel === i ? -1 : i; buzz(10); return draw(); }
+      if (sel < 0) return; const a = st.split(''); a[sel] = '0'; a[i] = '1'; st = a.join(''); sel = -1; moved = true; buzz(20); sock.emit('match', st); draw(['note', '확인 중…']); }));
+    $('#mr').onclick = () => { st = g.st; sel = -1; moved = false; draw(); };
+  };
+  matchUndo = () => { st = g.st; sel = -1; moved = false; draw(['no', '땡! 다시 해 보세요']); };
+  draw();
+};
+let matchUndo = null;
+sock.on('matchr', m => { if (!m.ok && matchUndo) { buzz(NO_B); setTimeout(() => matchUndo && matchUndo(), 700); } });
 R.draw = g => {
   if (g.phase === 'won' && g.won) { buzzOnce('won' + g.i + (g.won || ''), WIN_B); app.innerHTML = `<div class="card center" style="flex:1;background:var(--gold-grad);color:#14121c"><div class="big">당첨!</div><p class="mid">이 화면을 진행자에게 보여 주세요</p></div>`; buzz([100, 60, 100, 60, 300]); return; }
   app.innerHTML = waitCard(g.phase === 'spin' ? '두근두근…' : g.phase === 'won' ? `당첨: ${esc(g.wname)}` : '경품 추첨', g.phase === 'won' ? '다음 기회를 노려 보세요!' : '내 이름이 불릴까요?');

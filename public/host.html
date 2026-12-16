@@ -143,6 +143,8 @@ label{display:grid;gap:6px;font-weight:700;font-size:14px}
 .fgrid{display:grid;gap:6px;width:min(100%,calc(58vh * 1.4));padding:10px;background:rgba(0,0,0,.25);border-radius:18px}.fgrid i{aspect-ratio:1;border-radius:8px;transition:background .25s;box-shadow:inset 0 -4px 0 rgba(0,0,0,.18)}
 #dSetup{width:min(640px,94vw)}.setup{display:flex;flex-direction:column;gap:12px;padding:28px 30px;border-top:10px solid var(--c)}.setup .sh{display:flex;gap:12px;align-items:center}.setup .k{font-family:var(--disp);font-size:22px;color:var(--c)}.setup h2{font-size:40px}.setup .rule{font-size:20px;line-height:1.55;margin:0}
 .tmsel{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.tmsel>span{margin-right:6px}.tmsel button{display:flex;flex-direction:column;align-items:center;min-width:96px;padding:10px 14px;border-radius:14px;background:rgba(255,255,255,.08);border:2px solid transparent;font-size:18px;font-weight:700}.tmsel button small{font-weight:400;opacity:.8}.tmsel button.on{border-color:var(--c);background:color-mix(in srgb,var(--c) 30%,transparent)}
+.cube{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:10px;background:rgba(0,0,0,.3);border-radius:18px;width:150px}.cube.mid{width:200px}.cube.big{width:min(40vh,360px);gap:12px;padding:14px}.cube i{aspect-ratio:1;border-radius:10px;box-shadow:inset 0 -5px 0 rgba(0,0,0,.2)}
+.eq{width:min(100%,900px);height:auto}.mst line{stroke:#f3c77a;stroke-width:9;stroke-linecap:round}.mst circle{fill:#e0453a}.mst.hi line{stroke:var(--sun);filter:drop-shadow(0 0 6px var(--sun))}.eq .ghost{stroke:rgba(255,255,255,.3);stroke-width:5;stroke-dasharray:4 6;stroke-linecap:round}
 </style>
 </head>
 <body>
@@ -154,7 +156,7 @@ label{display:grid;gap:6px;font-weight:700;font-size:14px}
   <button class="ghost" id="bBoard">점수판</button>
   <button class="hot" id="bAward">시상식</button>
   <div class="menuw"><button class="ghost" id="bMenu" aria-haspopup="true">설정 ▾</button>
-  <div class="menu" id="menu" hidden><button id="bNew">새 방 만들기</button><button id="bTeams">팀 설정</button><button id="bPacks">문제 편집 · AI</button><button id="bSnd">소리 켬</button><button id="bFull">전체화면</button></div></div>
+  <div class="menu" id="menu" hidden><button id="bNew">새 방 만들기</button><button id="bTeams">팀 설정</button><button id="bPacks">문제 편집 · AI</button><button id="bSnd">효과음 켬</button><button id="bBgm">배경음악 켬</button><button id="bFull">전체화면</button></div></div>
 </header>
 <main id="app"><div class="center" style="flex:1"><h2>서버에 연결하는 중…</h2><p class="mute" id="wake">무료 서버는 잠들어 있으면 깨어나는 데 30~60초 걸릴 수 있어요.</p></div></main>
 <div id="qrOv" class="qrov" hidden><div class="qrbox"><img id="qrImg" alt="참여용 QR 코드"></div><div class="qrt">휴대폰 카메라로 찍으면 바로 입장</div></div>
@@ -183,6 +185,7 @@ label{display:grid;gap:6px;font-weight:700;font-size:14px}
 </div></dialog>
 
 <script src="/socket.io/socket.io.js"></script>
+<script src="/audio.js"></script>
 <script src="/host.js"></script>
 </body>
 </html>
