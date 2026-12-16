@@ -6,19 +6,25 @@ const TC = i => `var(--t${(i ?? 0) % 8})`;
 const store = { get(k, d) { try { const v = localStorage.getItem('hpl_' + k); return v ? JSON.parse(v) : d; } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('hpl_' + k, JSON.stringify(v)); } catch (e) {} } };
 let S = null, players = [], packs = {}, offset = 0, view = 'main', sound = store.get('sound', true);
 
+const CATS = [
+  { k: ['액션'], n: '운동회 종목', i: '🏃', d: '휴대폰으로 달리고 당기고 던지는 몸풀기 대결', t: 0 },
+  { k: ['퀴즈'], n: '퀴즈', i: '🧠', d: '빨리, 정확하게 맞힐수록 고득점', t: 4 },
+  { k: ['투표', '무대'], n: '소통 · 투표', i: '💬', d: '모두의 생각을 모으고 무대를 띄우는 게임', t: 2 },
+  { k: ['이벤트'], n: '이벤트', i: '🎁', d: '경품 추첨으로 마무리', t: 1 }
+];
 const GAMES = [
-  { id: 'quiz', k: '퀴즈', n: '스피드 퀴즈', d: '4지선다를 휴대폰으로. 빨리 맞힐수록 고득점, 연속 정답 보너스.', q: 1 },
-  { id: 'ox', k: '퀴즈', n: 'OX 서바이벌', d: '틀리면 탈락. 최후의 생존자를 가립니다. 패자부활 가능.', q: 1 },
-  { id: 'bal', k: '투표', n: '밸런스 투표', d: '실시간으로 갈리는 여론. 소수파에게 보너스 점수.', q: 1 },
-  { id: 'cho', k: '퀴즈', n: '초성 퀴즈', d: '휴대폰으로 정답 입력. 먼저 맞힌 순서대로 득점.', q: 1 },
-  { id: 'emo', k: '퀴즈', n: '이모지 퀴즈', d: '이모지만 보고 단어·속담 맞히기. 입력형.', q: 1 },
   { id: 'run', k: '액션', n: '100m 달리기', d: '왼발·오른발 번갈아 연타! 대형 화면에서 실시간 100m 레이스.' },
   { id: 'ten', k: '액션', n: '10초 맞추기', d: '눈 감고 재는 10초. 3초 뒤 시계가 사라진다. 팀 평균 오차로 팀전.' },
   { id: 'throw', k: '액션', n: '눈덩이 던지기', d: '휴대폰을 위로 쓸어 던져 과녁 명중. 바람을 읽어라.' },
   { id: 'tug', k: '액션', n: '단체 줄다리기', d: '두 편으로 나뉘어 연타 대결. 인원 수 보정으로 공정하게.' },
   { id: 'react', k: '액션', n: '반응속도 대결', d: '초록불이 켜지는 순간 터치. 부정출발은 실격.' },
+  { id: 'quiz', k: '퀴즈', n: '스피드 퀴즈', d: '4지선다를 휴대폰으로. 빨리 맞힐수록 고득점, 연속 정답 보너스.', q: 1 },
+  { id: 'ox', k: '퀴즈', n: 'OX 서바이벌', d: '틀리면 탈락. 최후의 생존자를 가립니다. 패자부활 가능.', q: 1 },
+  { id: 'cho', k: '퀴즈', n: '초성 퀴즈', d: '휴대폰으로 정답 입력. 먼저 맞힌 순서대로 득점.', q: 1 },
+  { id: 'emo', k: '퀴즈', n: '이모지 퀴즈', d: '이모지만 보고 단어·속담 맞히기. 입력형.', q: 1 },
+  { id: 'bal', k: '투표', n: '밸런스 투표', d: '실시간으로 갈리는 여론. 소수파에게 보너스 점수.', q: 1 },
   { id: 'liar', k: '무대', n: '라이어 찾기', d: '무대에 뽑힌 몇 명 중 한 명만 단어를 모른다. 객석이 투표로 찾기.' },
-  { id: 'draw', k: '이벤트', n: '경품 추첨', d: '접속자 중 무작위 추첨. 당첨자 휴대폰에 알림.' }
+  { id: 'draw', k: '이벤트', n: '경품 추첨', d: '접속자 중 무작위 추첨. 당첨자 휴대폰에 알림.' },
 ];
 const FMT = { quiz: '질문 | 보기1 | 보기2 | 보기3 | 보기4 | 정답번호', ox: '질문 | O 또는 X | 해설', bal: 'A 선택지 | B 선택지', cho: '정답 | 힌트', emo: '이모지 | 정답', liar: '# 카테고리, 다음 줄부터 단어' };
 
@@ -120,7 +126,7 @@ function lobby() {
   return `<div class="lobby"><button class="join" data-qr title="클릭하면 크게 보기"><img src="/qr.svg?pin=${S.pin}" alt="참여용 QR 코드"><span class="zoom">⤢ 크게 보기</span></button>
   <div>${S.title ? `<div class="rtitle">${esc(S.title)}</div>` : ''}<div class="row" style="align-items:baseline;gap:16px"><div class="big-count">${S.on}명</div><h2 style="font-size:clamp(28px,3vw,44px)">입장 완료!</h2></div>${crowd()}</div></div>
   <div class="sect"><h2>게임 고르기</h2><span class="note">휴대폰이 컨트롤러가 됩니다. Space 또는 → 키로 다음 단계 진행.</span></div>
-  <div class="games">${GAMES.map((g, gi) => `<button class="card" data-start="${g.id}" style="--c:var(--t${[0,1,2,4,3,6,5,7][gi % 8]})"><span class="k">${g.k}</span><h3>${g.n}</h3><p>${g.d}</p></button>`).join('')}</div>
+  ${CATS.map((c, ci) => { const gs = GAMES.filter(g => c.k.includes(g.k)); return `<div class="cat"><div class="cath" style="--c:var(--t${c.t})"><span class="ci">${c.i}</span><h3>${c.n}</h3><span class="cd">${c.d}</span><span class="cn">${gs.length}종목</span></div><div class="games">${gs.map(g => { const no = GAMES.indexOf(g) + 1; return `<button class="card" data-start="${g.id}" style="--c:var(--t${c.t})"><span class="k">${String(no).padStart(2, '0')}</span><h3>${g.n}</h3><p>${g.d}</p><span class="go">시작 →</span></button>`; }).join('')}</div></div>`; }).join('')}
   <div class="keys"><span><kbd>Space</kbd>/<kbd>→</kbd> 다음 단계</span><span><kbd>B</kbd> 점수판</span><span><kbd>F</kbd> 전체화면</span><span><kbd>Esc</kbd> 게임 종료</span></div>`;
 }
 function rankList(arr, fmt = x => x.s + '점') {
