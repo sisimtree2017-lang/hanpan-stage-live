@@ -95,6 +95,27 @@ const MATCH = (() => { const out = new Map();
       if (e && !eqTrue(e) && !out.has(st)) out.set(st, t);
     } }
   return [...out].map(([st, sol]) => ({ st, sol })); })();
+/* ---- 성냥개비 모양 만들기: 3x3 칸 격자(성냥 자리 24개). 성냥 N개를 옮겨 작은 정사각형 K개 ---- */
+const cellE = (r, c) => [r * 3 + c, (r + 1) * 3 + c, 12 + r * 4 + c, 12 + r * 4 + c + 1];
+function sqCount(st) { // 모든 성냥이 정사각형의 변이면 정사각형 수, 아니면 -1
+  if (!/^[01]{24}$/.test(st)) return -1; const used = Array(24).fill(0); let k = 0;
+  for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) { const e = cellE(r, c); if (e.every(i => st[i] === '1')) { k++; e.forEach(i => used[i] = 1); } }
+  for (let i = 0; i < 24; i++) if (st[i] === '1' && !used[i]) return -1; return k;
+}
+const moveCount = (x, y) => { let rem = 0, add = 0; for (let i = 0; i < x.length; i++) { if (x[i] === '1' && y[i] === '0') rem++; if (x[i] === '0' && y[i] === '1') add++; } return rem === add ? rem : -1; };
+const SHAPE = (() => {
+  const conn = m => { const cells = []; for (let i = 0; i < 9; i++) if (m >> i & 1) cells.push(i); const seen = new Set([cells[0]]), q = [cells[0]];
+    while (q.length) { const x = q.pop(), r = x / 3 | 0, c = x % 3; for (const [dr, dc] of [[0, 1], [1, 0], [0, -1], [-1, 0]]) { const rr = r + dr, cc = c + dc, y = rr * 3 + cc; if (rr >= 0 && rr < 3 && cc >= 0 && cc < 3 && (m >> y & 1) && !seen.has(y)) { seen.add(y); q.push(y); } } }
+    return seen.size === cells.length; };
+  const shapes = new Map();
+  for (let m = 1; m < 512; m++) { let n = 0; for (let i = 0; i < 9; i++) n += m >> i & 1; if (n < 2 || n > 6) continue;
+    const a = Array(24).fill('0'); for (let i = 0; i < 9; i++) if (m >> i & 1) cellE(i / 3 | 0, i % 3).forEach(e => a[e] = '1');
+    const st = a.join(''), k = sqCount(st); if (k > 0 && !shapes.has(st)) shapes.set(st, { k, n: a.filter(x => x === '1').length }); }
+  const list = [...shapes], out = new Map();
+  for (const [A, a] of list) for (const [B, b] of list) { if (a.n !== b.n || a.k === b.k) continue; const d = moveCount(A, B); if (d >= 1 && d <= 3) { const key = A + d + b.k; if (!out.has(key)) out.set(key, { st: A, sol: B, n: d, k: b.k, k0: a.k }); } }
+  return [...out.values()];
+})();
+const Q_PER = 7;
 const isQuiz = g => g.id === 'quiz' || g.id === 'math';
 const isVote = g => g.id === 'bal' || g.id === 'sync';
 // 암산 문제 자동 생성: 4지선다, 오답은 정답 근처 숫자
@@ -131,7 +152,8 @@ function startGame(r, id, opt = {}) {
   clearTimeout(r.timer);
   const g = r.game = { id, name: GAMES[id].name, phase: 'intro', i: -1, gain: new Map(), answers: new Map(), sec: Math.min(120, Math.max(5, +opt.sec || SEC[id] || 15)) };
   if (GAMES[id].type === 'q') {
-    let items = id === 'math' ? mathItems(10) : id === 'sync' ? shuffle(parse.bal(r.packs.bal)).slice(0, 5) : shuffle(parse[id](r.packs[id]));
+    // 한 판은 7문제(팀 싱크는 레퍼런스대로 5문제). 문제 목록에서 매번 무작위로 뽑음
+    let items = id === 'math' ? mathItems(Q_PER) : id === 'sync' ? shuffle(parse.bal(r.packs.bal)).slice(0, 5) : shuffle(parse[id](r.packs[id])).slice(0, Q_PER);
     if (opt.count) items = items.slice(0, Math.max(1, +opt.count));
     if (!items.length) { r.game = null; return '문제가 없습니다. 문제 편집에서 입력해 주세요.'; }
     g.items = items; g.n = items.length;
@@ -145,7 +167,7 @@ function startGame(r, id, opt = {}) {
   if (id === 'sync') { g.syncSum = new Map(); g.syncN = new Map(); }
   if (id === 'rps') { g.round = 0; g.rounds = 3; makeSides(r, g); g.wins = Array(g.sideN.length).fill(0); }
   if (id === 'bak' || id === 'flip' || id === 'shout') makeSides(r, g);
-  if (id === 'cube' || id === 'match') { g.round = 0; g.rounds = 3; g.sum = new Map(); }
+  if (id === 'cube' || id === 'match') { g.round = 0; g.rounds = 3; g.sum = new Map(); g.kind = ['eq', 'shape', 'mix'].includes(opt.kind) ? opt.kind : 'mix'; }
   return null;
 }
 
@@ -328,7 +350,7 @@ function rpsEnd(r) {
 function puzRound(r) {
   const g = r.game; g.round++; g.done = new Map(); g.order = []; g.tries = new Map(); g.phase = 'go'; g.endsAt = now() + g.sec * 1000; g.t0 = now();
   if (g.id === 'cube') { const c = cubeMake(2 + g.round); g.cubeT = c.t; g.cubeS = c.sc; }
-  else { g.puz = pick(MATCH); }
+  else { const k = g.kind === 'mix' ? (g.round === 2 ? 'shape' : g.round === 1 ? 'eq' : pick(['eq', 'shape'])) : g.kind; g.puz = k === 'eq' ? { kind: 'eq', ...pick(MATCH) } : { kind: 'shape', ...pick(SHAPE) }; }
   setTimer(r, g.sec * 1000, () => puzEnd(r));
 }
 function puzEnd(r) {
@@ -503,7 +525,7 @@ function hostView(r, full) {
   if (g.sideRank) G_.sideRank = true;
   if (g.id === 'cube' || g.id === 'match') { G_.round = g.round; G_.rounds = g.rounds; G_.last = g.last; G_.solved = g.order?.length || 0; G_.firsts = (g.order || []).slice(0, 8).map(t => r.players.get(t)?.name || '?'); G_.top = g.top;
     if (g.id === 'cube' && g.cubeT) { G_.target = g.cubeT.join(''); G_.start = g.cubeS.join(''); }
-    if (g.id === 'match' && g.puz) { G_.st = g.puz.st; if (g.phase === 'rev') G_.sol = g.puz.sol; } }
+    if (g.id === 'match' && g.puz) { G_.kind = g.puz.kind; G_.st = g.puz.st; G_.mn = g.puz.n; G_.mk = g.puz.k; G_.mk0 = g.puz.k0; if (g.phase === 'rev') G_.sol = g.puz.sol; } }
   if (g.id === 'draw') { G_.exclude = g.exclude; G_.names = g.names; G_.wname = g.phase === 'won' || g.phase === 'spin' ? g.wname : undefined; G_.pool = connected(r).filter(p => !(g.exclude && r.winners.has(p.token))).length; }
   v.game = G_; return v;
 }
@@ -547,7 +569,7 @@ function playerView(r, p) {
   if (g.id === 'shout' && g.en) { G_.mine = Math.round(g.ind.get(p.token) || 0); }
   if ((g.id === 'cube' || g.id === 'match') && g.done) { G_.round = g.round; G_.rounds = g.rounds; G_.mine = g.done.get(p.token); G_.place = g.order.indexOf(p.token) + 1; G_.tries = g.tries.get(p.token) || 0;
     if (g.id === 'cube') { G_.target = g.cubeT.join(''); G_.start = g.cubeS.join(''); }
-    if (g.id === 'match') { G_.st = g.puz.st; if (g.phase === 'rev') G_.sol = g.puz.sol; } }
+    if (g.id === 'match') { G_.kind = g.puz.kind; G_.st = g.puz.st; G_.mn = g.puz.n; G_.mk = g.puz.k; G_.mk0 = g.puz.k0; if (g.phase === 'rev') G_.sol = g.puz.sol; } }
   if (g.id === 'draw') { G_.won = g.phase === 'won' && g.winner === p.token; G_.wname = g.phase === 'won' ? g.wname : null; }
   v.game = G_; return v;
 }
@@ -645,7 +667,7 @@ io.on('connection', sock => {
   sock.on('cube', mv => { if (!ok()) return; const [r, p] = me(); const g = r?.game; if (!p || g?.id !== 'cube' || g.phase !== 'go' || g.done.has(p.token) || !Array.isArray(mv) || mv.length > 300) return;
     let b = g.cubeS; for (const m of mv) b = cubeMove(b, String(m)); if (b.join('') === g.cubeT.join('')) puzSolved(r, p); });
   sock.on('match', st => { if (!ok()) return; const [r, p] = me(); const g = r?.game; if (!p || g?.id !== 'match' || g.phase !== 'go' || g.done.has(p.token)) return;
-    st = String(st); const right = oneMove(g.puz.st, st) && eqTrue(eqRead(st)); g.tries.set(p.token, (g.tries.get(p.token) || 0) + 1);
+    st = String(st); const right = g.puz.kind === 'eq' ? oneMove(g.puz.st, st) && eqTrue(eqRead(st)) : st.length === 24 && moveCount(g.puz.st, st) === g.puz.n && sqCount(st) === g.puz.k; g.tries.set(p.token, (g.tries.get(p.token) || 0) + 1);
     sock.emit('matchr', { ok: right }); if (right) puzSolved(r, p); else markMe(r, p); });
   sock.on('react', m => { if (!ok()) return; const [r, p] = me(); const g = r?.game; if (!p || g?.id !== 'react') return;
     if (g.phase === 'wait') { g.fouls.add(p.token); markMe(r, p); return; }

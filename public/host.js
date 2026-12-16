@@ -22,17 +22,17 @@ const GAMES = [
   { id: 'draw', k: '운동회', n: '럭키 넘버 드럼', d: '접속자 중 무작위 추첨. 드럼이 멈추면 당첨자 휴대폰에 알림이 뜬다.' },
   { id: 'flip', k: '운동회', n: '컬러 판 뒤집기 배틀', d: '큰 화면의 판을 휴대폰에서 눌러 우리 팀 색으로 뒤집기. 끝났을 때 가장 많은 칸을 가진 팀 승리.', tm: [25, 40, 60], side: 1 },
   { id: 'sync', k: '운동회', n: '팀 싱크 밸런스', d: '양자택일 5문제. 우리 팀 다수와 같은 답을 고르면 득점, 마음이 가장 잘 맞는 팀이 승리.', tm: [5, 7, 10], q: 1 },
-  { id: 'math', k: '운동회', n: '스피드 암산 배틀', d: '덧셈·뺄셈·곱셈·나눗셈 4지선다 10문제. 빨리 맞힐수록 고득점, 연속 정답 보너스.', tm: [6, 10, 15], q: 1 },
+  { id: 'math', k: '운동회', n: '스피드 암산 배틀', d: '덧셈·뺄셈·곱셈·나눗셈 4지선다 7문제. 빨리 맞힐수록 고득점, 연속 정답 보너스.', tm: [6, 10, 15], q: 1 },
   { id: 'shout', k: '운동회', n: '파워 사운드 함성 대결', d: '휴대폰 마이크에 함성을! 소리가 클수록 팀 에너지가 차오른다. 터치는 무효.', tm: [15, 25, 40], side: 1 },
   { id: 'rps', k: '운동회', n: '단체 가위바위보', d: '팀원 다수가 낸 손 모양이 우리 팀의 손. 모든 팀과 동시에 맞대결, 3라운드.', tm: [5, 7, 10], side: 1 },
-  { id: 'quiz', k: '퀴즈', n: '스피드 퀴즈', d: '넌센스 4지선다. 빨리 맞힐수록 고득점, 연속 정답 보너스.', tm: [10, 15, 20], q: 1 },
+  { id: 'quiz', k: '퀴즈', n: '스피드 퀴즈', d: '넌센스 4지선다 7문제. 빨리 맞힐수록 고득점, 연속 정답 보너스.', tm: [10, 15, 20], q: 1 },
   { id: 'ox', k: '퀴즈', n: 'OX 서바이벌', d: '넌센스 OX. 틀리면 탈락, 최후의 생존자를 가립니다. 패자부활 가능.', tm: [7, 10, 15], q: 1 },
   { id: 'cho', k: '퀴즈', n: '초성 퀴즈', d: '넌센스 질문의 답을 초성만 보고 입력. 먼저 맞힌 순서대로 득점.', tm: [15, 25, 35], q: 1 },
   { id: 'emo', k: '퀴즈', n: '이모지 퀴즈', d: '이모지만 보고 단어·속담 맞히기. 입력형.', tm: [15, 25, 35], q: 1 },
   { id: 'bal', k: '투표', n: '밸런스 투표', d: '실시간으로 갈리는 여론. 소수파에게 보너스 점수.', tm: [8, 12, 20], q: 1 },
   { id: 'liar', k: '무대', n: '라이어 찾기', d: '무대에 뽑힌 몇 명 중 한 명만 단어를 모른다. 객석이 투표로 찾기.' },
   { id: 'cube', k: '퍼즐', n: '큐브 맞추기', d: '3×3 판의 가로·세로 줄을 밀어서 큰 화면의 목표 무늬와 똑같이. 3라운드, 점점 어려워져요.', tm: [45, 60, 90] },
-  { id: 'match', k: '퍼즐', n: '성냥개비 옮기기', d: '틀린 식에서 성냥개비 딱 하나만 옮겨 맞는 식으로! 3라운드, 먼저 푼 순서대로.', tm: [30, 45, 60] },
+  { id: 'match', k: '퍼즐', n: '성냥개비 옮기기', d: '수식: 하나만 옮겨 맞는 식으로. 모양: 정해진 개수만 옮겨 정사각형 만들기. 3라운드, 먼저 푼 순서대로.', tm: [30, 45, 60] },
   { id: 'throw', k: '액션', n: '눈덩이 던지기', d: '휴대폰을 위로 쓸어 던져 과녁 명중. 바람을 읽어라. 3라운드.', tm: [10, 15, 20] },
   { id: 'react', k: '액션', n: '반응속도 대결', d: '초록불이 켜지는 순간 터치. 부정출발은 실격.' },
 ];
@@ -48,6 +48,13 @@ function eqSVG(st, hi) { // hi: 이 위치를 강조(정답 공개 때 옮긴 �
   return `<svg class="eq" viewBox="-12 -14 412 130">${SLOTS.map((xy, i) => st[i] === '1' ? stick(xy, hi && hi[i] ? 'hi' : '') : (hi && hi[i] ? `<line class="ghost" x1="${xy[0]}" y1="${xy[1]}" x2="${xy[2]}" y2="${xy[3]}"/>` : '')).join('')}
   ${stick([95, 50, 135, 50])}${stick([250, 40, 290, 40])}${stick([250, 60, 290, 60])}</svg>`;
 }
+// 모양 만들기: 3x3 칸 격자의 성냥 자리 24개
+const GRID = (() => { const o = []; for (let r = 0; r < 4; r++) for (let c = 0; c < 3; c++) o[r * 3 + c] = [60 * c + 8, 60 * r, 60 * c + 52, 60 * r]; for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) o[12 + r * 4 + c] = [60 * c, 60 * r + 8, 60 * c, 60 * r + 52]; return o; })();
+function gridSVG(st, hi) {
+  return `<svg class="eq grid" viewBox="-16 -16 212 212">${GRID.map((xy, i) => st[i] === '1' ? stick(xy, hi && hi[i] ? 'hi' : '') : `<line class="ghost${hi && hi[i] ? '' : ' faint'}" x1="${xy[0]}" y1="${xy[1]}" x2="${xy[2]}" y2="${xy[3]}"/>`).join('')}</svg>`;
+}
+const matchTask = g => g.kind === 'shape' ? `성냥개비 <b style="color:var(--sun)">${g.mn}개</b>를 옮겨 정사각형 <b style="color:var(--sun)">${g.mk}개</b>를 만드세요` : `성냥개비 <b style="color:var(--sun)">한 개</b>만 옮겨 식을 맞게!`;
+const matchPic = (g, st, hi) => g.kind === 'shape' ? gridSVG(st, hi) : eqSVG(st, hi);
 const QIDS = ['quiz', 'ox', 'bal', 'cho', 'emo', 'math', 'sync'];
 const HANDS = { R: '✊', S: '✌️', P: '🖐️' }, HN = { R: '바위', S: '가위', P: '보' };
 const FMT = { quiz: '질문 | 보기1 | 보기2 | 보기3 | 보기4 | 정답번호', ox: '질문 | O 또는 X | 해설', bal: 'A 선택지 | B 선택지', cho: '정답 | 힌트', emo: '이모지 | 정답', liar: '# 카테고리, 다음 줄부터 단어' };
@@ -238,10 +245,10 @@ function stage(g) {
     case 'cube': case 'match': {
       info = g.round ? `${g.round} / ${g.rounds} 라운드` : '';
       if (g.phase === 'intro') body = g.id === 'cube' ? `<div class="q">큐브 맞추기</div><p class="mute" style="font-size:22px">휴대폰의 3×3 판에서 ▶ 버튼은 가로줄을, ▼ 버튼은 세로줄을 한 칸씩 밀어요. 큰 화면의 목표 무늬와 똑같이 만들면 끝! 먼저 맞춘 순서대로 점수, 3라운드.</p>${cubeGrid('012312030', 'mid')}`
-        : `<div class="q">성냥개비 옮기기</div><p class="mute" style="font-size:22px">틀린 식이 나옵니다. 휴대폰에서 성냥개비 하나를 눌러 집고, 빈 자리를 눌러 옮겨 놓으세요. 딱 한 개만 옮겨 맞는 식을 만들면 정답! 먼저 푼 순서대로 점수, 3라운드.</p>`;
-      else if (g.phase === 'go') body = (g.id === 'cube' ? `<div class="mute" style="font-size:22px">목표 무늬</div>${cubeGrid(g.target || '', 'big')}` : `<div class="mute" style="font-size:24px">성냥개비 <b style="color:var(--sun)">한 개</b>만 옮겨 식을 맞게!</div>${eqSVG(g.st || '')}`)
+        : `<div class="q">성냥개비 옮기기</div><p class="mute" style="font-size:22px">휴대폰에서 성냥개비를 눌러 집고, 빈 자리를 눌러 옮겨 놓으세요. <b>수식</b>: 한 개만 옮겨 맞는 식 만들기. <b>모양</b>: 정해진 개수만 옮겨 정사각형 개수 맞추기. 먼저 푼 순서대로 점수, 3라운드.</p>`;
+      else if (g.phase === 'go') body = (g.id === 'cube' ? `<div class="mute" style="font-size:22px">목표 무늬</div>${cubeGrid(g.target || '', 'big')}` : `<div class="mute" style="font-size:26px">${matchTask(g)}</div>${g.kind === 'shape' ? `<p class="mute" style="margin:0;font-size:18px">지금 정사각형 ${g.mk0}개 · 남는 성냥 없이 모두 정사각형의 변이 되어야 해요</p>` : ''}${matchPic(g, g.st || '')}`)
         + `<div class="stat"><div><b>${g.solved}</b><small>/ ${S.on}명 성공</small></div></div><div class="row" style="justify-content:center">${(g.firsts || []).map((n, i) => `<span class="pill" style="${i < 3 ? 'background:var(--sun);color:#111' : ''}">${i + 1}. ${esc(n)}</span>`).join('')}</div>`;
-      else { let ans = ''; if (g.id === 'match' && g.sol) { const hi = [...g.sol].map((v, i) => v !== g.st[i]); ans = `<div class="mute" style="font-size:22px">정답 예시</div>${eqSVG(g.sol, hi)}`; } else if (g.id === 'cube') ans = cubeGrid(g.target || '', 'mid');
+      else { let ans = ''; if (g.id === 'match' && g.sol) { const hi = [...g.sol].map((v, i) => v !== g.st[i]); ans = `<div class="mute" style="font-size:22px">정답 예시 · 노란색이 옮긴 성냥</div>${matchPic(g, g.sol, hi)}`; } else if (g.id === 'cube') ans = cubeGrid(g.target || '', 'mid');
         body = `<div class="q" style="font-size:clamp(26px,3vw,44px)">${g.round}라운드 · ${g.solved}명 성공</div>${ans}${rankList(g.top, x => (x.ms / 1000).toFixed(1) + '초')}`; }
       break; }
     case 'cho': case 'emo': {
@@ -362,11 +369,14 @@ function setup(id) {
   const tmTxt = g.q ? '문제당' : (['rps', 'cube', 'match', 'throw'].includes(id) ? '라운드당' : '경기 시간');
   dS.innerHTML = `<form method="dialog" class="setup" style="--c:var(--t${c.t})"><div class="sh"><span class="k">${String(no).padStart(2, '0')}</span><span class="mute">${c.n}</span></div><h2>${esc(g.n)}</h2><p class="rule">${esc(g.d)}</p>
   ${g.side ? `<p class="note">${S?.teamMode && (id !== 'tug' || S.teamCount === 2) ? `팀 모드 켜짐: ${S.teamCount}팀 대항전` : '팀 모드 꺼짐: 청팀·홍팀으로 자동 반반 (설정 > 팀 설정에서 바꿀 수 있어요)'}</p>` : ''}
+  ${g.q && id !== 'sync' ? '<p class="note">한 판 7문제 · 문제 목록에서 매번 무작위로 뽑아요</p>' : ''}
+  ${id === 'match' ? `<div class="tmsel kind"><span class="mute">문제 종류</span>${[['mix', '섞어서', '수식+모양'], ['eq', '수식', '식 맞추기'], ['shape', '모양', '정사각형 만들기']].map(([k, t, d], i) => `<button type="button" data-kind="${k}" class="${i ? '' : 'on'}">${t}<small>${d}</small></button>`).join('')}</div>` : ''}
   ${g.tm ? `<div class="tmsel"><span class="mute">${tmTxt}</span>${['짧게', '보통', '길게'].map((t, k) => `<button type="button" data-tm="${k}" class="${k === 1 ? 'on' : ''}">${t}<small>${g.tm[k]}초</small></button>`).join('')}</div>` : ''}
   <div class="row" style="justify-content:flex-end;gap:10px;margin-top:6px"><button type="button" class="ghost" data-x>취소</button><button class="pri" value="go" style="min-height:58px;font-size:22px;padding:0 34px">게임 시작</button></div></form>`;
+  let kind = 'mix'; dS.querySelectorAll('[data-kind]').forEach(b => b.onclick = () => { kind = b.dataset.kind; dS.querySelectorAll('[data-kind]').forEach(x => x.classList.toggle('on', x === b)); });
   dS.querySelectorAll('[data-tm]').forEach(b => b.onclick = () => { pick = +b.dataset.tm; dS.querySelectorAll('[data-tm]').forEach(x => x.classList.toggle('on', x === b)); });
   dS.querySelector('[data-x]').onclick = () => dS.close();
-  dS.querySelector('form').onsubmit = async e => { e.preventDefault(); dS.close(); await send('start', { game: id, opt: g.tm ? { sec: g.tm[pick] } : {} }); view = 'main'; };
+  dS.querySelector('form').onsubmit = async e => { e.preventDefault(); dS.close(); await send('start', { game: id, opt: { ...(g.tm ? { sec: g.tm[pick] } : {}), ...(id === 'match' ? { kind } : {}) } }); view = 'main'; };
   dS.showModal(); dS.querySelector('.pri').focus();
 }
 

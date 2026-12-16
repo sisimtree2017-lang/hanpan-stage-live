@@ -314,21 +314,28 @@ function eqPhone(st, sel, play, hi) {
   return `<svg class="eq" viewBox="-12 -14 412 130">${SLOTS.map((xy, i) => (st[i] === '1' ? stickS(xy, (sel === i ? 'sel' : '') + (hi && hi[i] ? ' hi' : '')) : play ? `<line class="slot" x1="${xy[0]}" y1="${xy[1]}" x2="${xy[2]}" y2="${xy[3]}"/>` : '')
     + (play ? `<line class="hit" data-s="${i}" x1="${xy[0]}" y1="${xy[1]}" x2="${xy[2]}" y2="${xy[3]}"/>` : '')).join('')}${stickS([95, 50, 135, 50])}${stickS([250, 40, 290, 40])}${stickS([250, 60, 290, 60])}</svg>`;
 }
+const GRID = (() => { const o = []; for (let r = 0; r < 4; r++) for (let c = 0; c < 3; c++) o[r * 3 + c] = [60 * c + 8, 60 * r, 60 * c + 52, 60 * r]; for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) o[12 + r * 4 + c] = [60 * c, 60 * r + 8, 60 * c, 60 * r + 52]; return o; })();
+function gridPhone(st, sel, play, hi) {
+  return `<svg class="eq grid" viewBox="-16 -16 212 212">${GRID.map((xy, i) => (st[i] === '1' ? stickS(xy, (sel === i ? 'sel' : '') + (hi && hi[i] ? ' hi' : '')) : `<line class="slot" x1="${xy[0]}" y1="${xy[1]}" x2="${xy[2]}" y2="${xy[3]}"/>`)
+    + (play ? `<line class="hit" data-s="${i}" x1="${xy[0]}" y1="${xy[1]}" x2="${xy[2]}" y2="${xy[3]}"/>` : '')).join('')}</svg>`;
+}
 R.match = g => {
-  if (g.phase === 'intro') { app.innerHTML = waitCard('성냥개비 옮기기', '성냥개비 하나를 눌러 집고, 빈 자리를 눌러 놓으세요. 딱 한 개만!'); return; }
-  if (g.phase === 'rev') { const hi = g.sol ? [...g.sol].map((v, i) => v !== g.st[i]) : null; return puzRev(g, g.sol ? `<div class="note" style="margin-top:8px">정답 예시</div>${eqPhone(g.sol, -1, false, hi)}` : ''); }
+  const shape = g.kind === 'shape', need = shape ? g.mn : 1, pic = (st, sel, play, hi) => shape ? gridPhone(st, sel, play, hi) : eqPhone(st, sel, play, hi);
+  if (g.phase === 'intro') { app.innerHTML = waitCard('성냥개비 옮기기', '성냥개비를 눌러 집고, 빈 자리를 눌러 놓으세요. 정해진 개수만 옮겨요!'); return; }
+  if (g.phase === 'rev') { const hi = g.sol ? [...g.sol].map((v, i) => v !== g.st[i]) : null; return puzRev(g, g.sol ? `<div class="note" style="margin-top:8px">정답 예시 · 노란색이 옮긴 성냥</div>${pic(g.sol, -1, false, hi)}` : ''); }
   if (g.place) { buzzOnce('match' + g.round, OK_B); app.innerHTML = puzDone(g, '정답!'); return; }
-  let st = g.st, sel = -1, moved = false;
+  let st = g.st, sel = -1, moved = false, cnt = 0;
   const draw = msg => {
     app.innerHTML = `<div class="gbar"><span class="gname">${esc(g.name)}</span><span class="pill">${g.round}/${g.rounds}</span>${timerPill()}</div>
-    <div class="card center" style="gap:6px"><div class="mid">${sel < 0 ? '옮길 성냥개비를 누르세요' : '놓을 빈 자리를 누르세요'}</div><p class="note" style="margin:0">딱 한 개만 옮겨 맞는 식으로!${g.tries ? ` · 시도 ${g.tries}번` : ''}</p></div>
-    <div class="eqbox">${eqPhone(st, sel, !moved)}</div>${msg ? `<p class="${msg[0]}" style="text-align:center;font-weight:900;font-size:22px;margin:0">${msg[1]}</p>` : ''}<button class="ghost" id="mr" style="min-height:52px">되돌리기</button>`;
+    <div class="card center" style="gap:6px"><div class="note">${shape ? `성냥 <b>${need}개</b>를 옮겨 정사각형 <b>${g.mk}개</b> 만들기` : '딱 한 개만 옮겨 맞는 식으로!'}</div><div class="mid">${moved ? '' : sel < 0 ? '옮길 성냥개비를 누르세요' : '놓을 빈 자리를 누르세요'}</div><p class="note" style="margin:0">옮긴 성냥 ${cnt} / ${need}${g.tries ? ` · 시도 ${g.tries}번` : ''}</p></div>
+    <div class="eqbox">${pic(st, sel, !moved)}</div>${msg ? `<p class="${msg[0]}" style="text-align:center;font-weight:900;font-size:22px;margin:0">${msg[1]}</p>` : ''}<button class="ghost" id="mr" style="min-height:52px">되돌리기</button>`;
     app.querySelectorAll('.hit').forEach(h => h.addEventListener('pointerdown', e => { e.preventDefault(); if (moved) return; const i = +h.dataset.s;
       if (st[i] === '1') { sel = sel === i ? -1 : i; buzz(10); return draw(); }
-      if (sel < 0) return; const a = st.split(''); a[sel] = '0'; a[i] = '1'; st = a.join(''); sel = -1; moved = true; buzz(20); sock.emit('match', st); draw(['note', '확인 중…']); }));
-    $('#mr').onclick = () => { st = g.st; sel = -1; moved = false; draw(); };
+      if (sel < 0) return; const a = st.split(''); a[sel] = '0'; a[i] = '1'; st = a.join(''); sel = -1; cnt++; buzz(20);
+      if (cnt >= need) { moved = true; sock.emit('match', st); return draw(['note', '확인 중…']); } draw(); }));
+    $('#mr').onclick = () => { st = g.st; sel = -1; moved = false; cnt = 0; draw(); };
   };
-  matchUndo = () => { st = g.st; sel = -1; moved = false; draw(['no', '땡! 다시 해 보세요']); };
+  matchUndo = () => { st = g.st; sel = -1; moved = false; cnt = 0; draw(['no', '땡! 다시 해 보세요']); };
   draw();
 };
 let matchUndo = null;
