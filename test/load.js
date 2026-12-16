@@ -30,6 +30,12 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   await play('ten', async () => { await act('next'); await sleep(300); ps.forEach(s => s.emit('ten', { ms: 9000 + Math.floor(Math.random() * 2000) })); await sleep(1700); console.log('  top', H.game.top?.[0], 'teams', H.game.teams?.[0], 'phase', H.game.phase); });
   await play('react', async () => { await act('next'); await sleep(5200); ps.forEach(s => s.emit('react', { ms: 150 + Math.floor(Math.random() * 300) })); await sleep(1200); console.log('  top', H.game.top?.[0], 'phase', H.game.phase); });
   await play('liar', async () => { await act('liar', { cat: 0 }); await sleep(200); await act('next'); await sleep(200); ps.forEach(s => { const st = s.state?.game?.stage; if (st?.length) s.emit('vote', st[0].id); }); await sleep(400); await act('next'); await sleep(300); console.log('  liar', H.game.liar, 'caught', H.game.caught); });
+  await play('math', () => q(3, () => 1 + Math.floor(Math.random() * 4)));
+  await play('sync', () => q(3, () => Math.random() < .6 ? 'A' : 'B'));
+  await play('rps', async () => { for (let k = 0; k < 2; k++) { await act('next'); await sleep(200); ps.forEach(s => s.emit('rps', 'RPS'[Math.floor(Math.random() * 3)])); await sleep(500); await act('next'); await sleep(300); console.log('  hands', JSON.stringify(H.game.res?.hand), 'wins', H.game.wins); } });
+  await play('bak', async () => { await act('next'); await sleep(3300); const iv = setInterval(() => ps.forEach(s => s.emit('bak', { p: .3 + Math.random() * .6 })), 300); await sleep(4000); clearInterval(iv); console.log('  pct', H.game.pct); await act('next'); await sleep(300); });
+  await play('flip', async () => { await act('next'); await sleep(3300); const iv = setInterval(() => ps.forEach(s => s.emit('flip', Math.floor(Math.random() * 80))), 250); await sleep(4000); clearInterval(iv); console.log('  tiles', H.game.cnt); await act('next'); await sleep(300); });
+  await play('shout', async () => { await act('next'); await sleep(3300); const iv = setInterval(() => ps.forEach(s => s.emit('shout', Math.random())), 200); await sleep(3000); clearInterval(iv); console.log('  power', H.game.pow); await act('next'); await sleep(300); console.log('  win', H.game.win); });
   await play('draw', async () => { await act('draw'); await sleep(4900); const w = ps.filter(s => s.state?.game?.won).length; console.log('  winner', H.game.wname, 'phones lit', w); });
   // 재접속: 10명 끊었다가 같은 토큰으로 복귀
   for (const s of ps.slice(0, 10)) s.disconnect(); await sleep(300); console.log('after drop on=', H.on);

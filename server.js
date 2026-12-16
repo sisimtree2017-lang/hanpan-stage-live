@@ -60,19 +60,51 @@ function award(r, p, pts) { if (!p || !pts) return; p.score += pts; if (r.game) 
 const touch = r => { r.last = now(); r.dirtyH = true; r.dirtyP = true; saveSoon(); };
 
 /* ---------------- games ---------------- */
-const SEC = { quiz: 15, ox: 10, bal: 12, cho: 25, emo: 25, liarVote: 25, run: 30, throw: 15, tug: 20 };
+const SEC = { quiz: 15, ox: 10, bal: 12, cho: 25, emo: 25, liarVote: 25, run: 30, throw: 15, tug: 20, math: 10, sync: 7, rps: 7, bak: 35, flip: 40, shout: 25 };
 const GAMES = {
   quiz: { name: '스피드 퀴즈', type: 'q' }, ox: { name: 'OX 서바이벌', type: 'q' }, bal: { name: '밸런스 투표', type: 'q' },
   cho: { name: '초성 퀴즈', type: 'q' }, emo: { name: '이모지 퀴즈', type: 'q' }, liar: { name: '라이어 찾기' },
-  run: { name: '100m 달리기' }, ten: { name: '10초 맞추기' }, throw: { name: '눈덩이 던지기' }, tug: { name: '단체 줄다리기' }, react: { name: '반응속도 대결' }, draw: { name: '경품 추첨' }
+  run: { name: '스피드 터치 릴레이' }, ten: { name: '골든 타임 10.00' }, throw: { name: '눈덩이 던지기' }, tug: { name: '파워 로프 배틀' }, react: { name: '반응속도 대결' }, draw: { name: '럭키 넘버 드럼' },
+  math: { name: '스피드 암산 배틀', type: 'q' }, sync: { name: '팀 싱크 밸런스', type: 'q' }, rps: { name: '단체 가위바위보' },
+  bak: { name: '하늘 박 터뜨리기' }, flip: { name: '컬러 판 뒤집기 배틀' }, shout: { name: '파워 사운드 함성 대결' }
 };
+const isQuiz = g => g.id === 'quiz' || g.id === 'math';
+const isVote = g => g.id === 'bal' || g.id === 'sync';
+// 암산 문제 자동 생성: 4지선다, 오답은 정답 근처 숫자
+function mathItems(n) {
+  const R = (a, b) => a + crypto.randomInt(b - a + 1), out = [];
+  for (let k = 0; k < n; k++) {
+    const t = k < 3 ? R(0, 1) : R(0, 4); let q, a;
+    if (t === 0) { const x = R(12, 89), y = R(11, 89); q = `${x} + ${y}`; a = x + y; }
+    else if (t === 1) { const x = R(40, 99), y = R(11, x - 5); q = `${x} − ${y}`; a = x - y; }
+    else if (t === 2) { const x = R(6, 19), y = R(3, 9); q = `${x} × ${y}`; a = x * y; }
+    else if (t === 3) { const y = R(3, 9), a0 = R(4, 15); q = `${a0 * y} ÷ ${y}`; a = a0; }
+    else { const x = R(3, 9), y = R(2, 9), z = R(5, 30); q = `${x} × ${y} + ${z}`; a = x * y + z; }
+    const set = new Set([a]); const near = [1, 2, 10, -1, -2, -10, 3, -3, 11, -9];
+    for (const d of shuffle(near)) { if (set.size >= 4) break; if (a + d > 0) set.add(a + d); }
+    const c = shuffle([...set]); out.push({ q: q + ' = ?', c: c.map(String), a: c.indexOf(a) + 1 });
+  }
+  return out;
+}
+// 팀(또는 팀 모드가 아니면 청·홍 두 편)으로 나누기
+function makeSides(r, g) {
+  const on = connected(r); g.side = new Map();
+  if (r.teamMode) { g.sideNames = r.teamNames.slice(0, r.teamCount); g.sideC = g.sideNames.map((_, i) => i); g.sideN = Array(r.teamCount).fill(0); for (const p of on) { const s = p.team % r.teamCount; g.side.set(p.token, s); g.sideN[s]++; } }
+  else { g.sideNames = ['청팀', '홍팀']; g.sideC = [4, 0]; g.sideN = [0, 0]; shuffle(on).forEach((p, i) => { g.side.set(p.token, i % 2); g.sideN[i % 2]++; }); }
+}
+function sideOf(r, g, p) {
+  let s = g.side.get(p.token);
+  if (s === undefined) { s = r.teamMode ? p.team % r.teamCount : (g.sideN[0] <= g.sideN[1] ? 0 : 1); g.side.set(p.token, s); g.sideN[s]++; }
+  return s;
+}
+const sideAward = (r, g, s, pts) => { for (const [tok, x] of g.side) if (x === s) award(r, r.players.get(tok), pts); };
 function setTimer(r, ms, fn) { clearTimeout(r.timer); r.timer = setTimeout(() => { try { fn(); touch(r); } catch (e) { console.error(e); } }, ms); }
 
 function startGame(r, id, opt = {}) {
   clearTimeout(r.timer);
   const g = r.game = { id, name: GAMES[id].name, phase: 'intro', i: -1, gain: new Map(), answers: new Map(), sec: Math.min(120, Math.max(5, +opt.sec || SEC[id] || 15)) };
   if (GAMES[id].type === 'q') {
-    let items = shuffle(parse[id](r.packs[id]));
+    let items = id === 'math' ? mathItems(10) : id === 'sync' ? shuffle(parse.bal(r.packs.bal)).slice(0, 5) : shuffle(parse[id](r.packs[id]));
     if (opt.count) items = items.slice(0, Math.max(1, +opt.count));
     if (!items.length) { r.game = null; return '문제가 없습니다. 문제 편집에서 입력해 주세요.'; }
     g.items = items; g.n = items.length;
@@ -83,6 +115,9 @@ function startGame(r, id, opt = {}) {
   if (id === 'react') { g.round = 0; g.rounds = 3; g.best = new Map(); }
   if (id === 'ten') { g.round = 0; g.rounds = 3; g.sum = new Map(); }
   if (id === 'draw') { g.phase = 'ready'; g.exclude = opt.exclude !== false; }
+  if (id === 'sync') { g.syncSum = new Map(); g.syncN = new Map(); }
+  if (id === 'rps') { g.round = 0; g.rounds = 3; makeSides(r, g); g.wins = Array(g.sideN.length).fill(0); }
+  if (id === 'bak' || id === 'flip' || id === 'shout') makeSides(r, g);
   return null;
 }
 
@@ -96,7 +131,7 @@ function openQ(r) {
 function reveal(r) {
   const g = r.game; if (!g || g.phase !== 'q') return; clearTimeout(r.timer);
   const it = g.items[g.i]; g.phase = 'rev';
-  if (g.id === 'quiz') {
+  if (isQuiz(g)) {
     g.dist = [0, 0, 0, 0];
     for (const [tok, a] of g.answers) {
       g.dist[a.v - 1]++; const p = r.players.get(tok); if (!p) continue;
@@ -115,13 +150,25 @@ function reveal(r) {
     let A = 0, B = 0; for (const a of g.answers.values()) a.v === 'A' ? A++ : B++;
     g.dist = { A, B }; const minor = A === B ? null : (A < B ? 'A' : 'B');
     for (const [tok, a] of g.answers) { a.pts = 50 + (a.v === minor ? 100 : 0); award(r, r.players.get(tok), a.pts); }
+  } else if (g.id === 'sync') {
+    // 팀별 다수 선택과 같으면 +100. 팀 싱크율 = 다수 선택 인원 / 응답 인원
+    const grp = new Map(); let A = 0, B = 0;
+    for (const [tok, a] of g.answers) { const p = r.players.get(tok); if (!p) continue; const k = r.teamMode ? p.team : 0; const x = grp.get(k) || { A: 0, B: 0 }; x[a.v]++; grp.set(k, x); a.v === 'A' ? A++ : B++; }
+    g.dist = { A, B }; g.sync = [];
+    for (const [k, x] of grp) {
+      const tot = x.A + x.B, maj = x.A === x.B ? null : (x.A > x.B ? 'A' : 'B'), ratio = Math.max(x.A, x.B) / tot;
+      g.syncSum.set(k, (g.syncSum.get(k) || 0) + ratio); g.syncN.set(k, (g.syncN.get(k) || 0) + 1);
+      g.sync.push({ i: k, A: x.A, B: x.B, maj, ratio: Math.round(ratio * 100) });
+    }
+    g.sync.sort((a, b) => b.ratio - a.ratio);
+    for (const [tok, a] of g.answers) { const p = r.players.get(tok); if (!p) continue; const s = g.sync.find(x => x.i === (r.teamMode ? p.team : 0)); a.pts = !s ? 0 : s.maj === null ? 50 : a.v === s.maj ? 100 : 0; award(r, p, a.pts); }
   }
 }
 function qAnswer(r, p, v) {
   const g = r.game, it = g.items[g.i]; if (g.phase !== 'q' || now() > g.endsAt + 500) return;
-  if (g.id === 'quiz') { v = +v; if (!(v >= 1 && v <= 4) || g.answers.has(p.token)) return; g.answers.set(p.token, { v, t: now() }); }
+  if (isQuiz(g)) { v = +v; if (!(v >= 1 && v <= 4) || g.answers.has(p.token)) return; g.answers.set(p.token, { v, t: now() }); }
   else if (g.id === 'ox') { if (!g.alive.has(p.token) || (v !== 'O' && v !== 'X')) return; g.answers.set(p.token, { v, t: now() }); }
-  else if (g.id === 'bal') { if (v !== 'A' && v !== 'B') return; g.answers.set(p.token, { v, t: now() }); }
+  else if (isVote(g)) { if (v !== 'A' && v !== 'B') return; g.answers.set(p.token, { v, t: now() }); }
   else { // cho, emo: typed answers, immediate judgement, up to 5 tries
     const a = g.answers.get(p.token) || { tries: 0, ok: false, guesses: [] };
     if (a.ok || a.tries >= 5) return; a.tries++; const txt = clip(v, 30); a.guesses.push(txt);
@@ -133,14 +180,18 @@ function qAnswer(r, p, v) {
     g.answers.set(p.token, a);
     const on = connected(r); if (on.length && on.every(x => g.answers.get(x.token)?.ok || g.answers.get(x.token)?.tries >= 5)) setTimer(r, 1200, () => reveal(r));
   }
-  if (g.id === 'quiz' || g.id === 'ox' || g.id === 'bal') {
+  if (isQuiz(g) || g.id === 'ox') {
     const pool = g.id === 'ox' ? g.alive.size : connected(r).length;
-    if (g.id !== 'bal' && g.answers.size >= pool && pool > 0) setTimer(r, 800, () => reveal(r));
+    if (g.answers.size >= pool && pool > 0) setTimer(r, 800, () => reveal(r));
   }
 }
 function endGame(r) {
   const g = r.game; clearTimeout(r.timer);
   if (g.id === 'ox' && g.alive) { g.survivors = [...g.alive].map(t => r.players.get(t)).filter(Boolean); for (const p of g.survivors) award(r, p, 500); }
+  if (g.id === 'sync' && g.syncN) {
+    g.syncRank = [...g.syncN].map(([k, n]) => ({ i: k, v: Math.round(g.syncSum.get(k) / n * 100) })).sort((a, b) => b.v - a.v);
+    if (r.teamMode && g.syncRank[0]) for (const p of r.players.values()) if (p.team === g.syncRank[0].i && g.gain.has(p.token)) award(r, p, 300);
+  }
   g.phase = 'end';
   g.rank = [...g.gain].sort((a, b) => b[1] - a[1]).slice(0, 10).map(([t, s]) => ({ n: r.players.get(t)?.name || '?', s, team: r.players.get(t)?.team }));
 }
@@ -231,6 +282,54 @@ function reactEnd(r) {
   if (g.round >= g.rounds) g.last = true;
 }
 
+/* ---- 단체 가위바위보: 팀 다수 손 모양으로 모든 팀과 맞대결 ---- */
+const BEATS = { R: 'S', S: 'P', P: 'R' };
+function rpsRound(r) { const g = r.game; g.round++; g.hands = new Map(); g.phase = 'go'; g.endsAt = now() + g.sec * 1000; g.res = null; setTimer(r, g.sec * 1000, () => rpsEnd(r)); }
+function rpsEnd(r) {
+  const g = r.game; if (g.phase !== 'go') return; clearTimeout(r.timer); g.phase = 'rev';
+  const n = g.sideN.length, cnt = Array.from({ length: n }, () => ({ R: 0, P: 0, S: 0 }));
+  for (const [tok, h] of g.hands) { const s = g.side.get(tok); if (s !== undefined) cnt[s][h]++; }
+  const hand = cnt.map(c => { const m = Math.max(c.R, c.P, c.S); if (!m) return null; return pick(['R', 'P', 'S'].filter(k => c[k] === m)); });
+  const beat = Array(n).fill(0);
+  for (let a = 0; a < n; a++) for (let b = a + 1; b < n; b++) { if (!hand[a] || !hand[b] || hand[a] === hand[b]) continue; if (BEATS[hand[a]] === hand[b]) beat[a]++; else beat[b]++; }
+  beat.forEach((w, s) => { g.wins[s] += w; if (w) for (const [tok, x] of g.side) if (x === s && g.hands.has(tok)) award(r, r.players.get(tok), 100 * w); });
+  g.res = { cnt, hand, beat };
+  if (g.round >= g.rounds) g.last = true;
+}
+/* ---- 하늘 박 터뜨리기: 오재미를 던져 팀 게이지 100%면 박이 열림 ---- */
+const BAK_K = 30; // 1인당 명중 30번이면 게이지 100%
+const bakPct = (g, s) => Math.min(100, Math.round(g.hits[s] / (Math.max(1, g.sideN[s]) * BAK_K) * 100));
+function bakGo(r) { const g = r.game; g.phase = 'go'; g.endsAt = now() + g.sec * 1000; g.hits = Array(g.sideN.length).fill(0); g.ind = new Map(); g.opened = []; g.rate = new Map(); setTimer(r, g.sec * 1000, () => bakEnd(r)); }
+function bakEnd(r) {
+  const g = r.game; if (g.phase !== 'go') return; clearTimeout(r.timer); g.phase = 'rev';
+  const pc = g.sideN.map((_, s) => bakPct(g, s)), best = Math.max(...pc); g.win = pc.map((v, s) => v === best && best > 0 ? s : -1).filter(s => s >= 0);
+  for (const s of g.win) sideAward(r, g, s, 300);
+  for (const [tok, h] of g.ind) award(r, r.players.get(tok), Math.min(400, h * 10));
+}
+/* ---- 컬러 판 뒤집기: 판을 눌러 우리 팀 색으로 ---- */
+function flipGo(r) {
+  const g = r.game, on = connected(r).length; g.cols = on > 24 ? 10 : 8; g.rows = on > 24 ? 8 : 6;
+  const n = g.cols * g.rows, k = g.sideN.length; g.board = shuffle(Array.from({ length: n }, (_, i) => i % k)); g.fl = new Map(); g.rate = new Map();
+  g.phase = 'go'; g.endsAt = now() + g.sec * 1000; setTimer(r, g.sec * 1000, () => flipEnd(r));
+}
+const flipCount = g => { const c = Array(g.sideN.length).fill(0); for (const v of g.board) c[v]++; return c; };
+function flipEnd(r) {
+  const g = r.game; if (g.phase !== 'go') return; clearTimeout(r.timer); g.phase = 'rev';
+  const c = flipCount(g), best = Math.max(...c); g.win = c.map((v, s) => v === best ? s : -1).filter(s => s >= 0);
+  for (const s of g.win) sideAward(r, g, s, 300);
+  for (const [tok, f] of g.fl) award(r, r.players.get(tok), Math.min(300, f * 5));
+}
+/* ---- 파워 사운드 함성: 휴대폰 마이크 크기만큼 에너지 ---- */
+function shoutGo(r) { const g = r.game; g.phase = 'go'; g.endsAt = now() + g.sec * 1000; g.en = Array(g.sideN.length).fill(0); g.ind = new Map(); g.rate = new Map(); setTimer(r, g.sec * 1000, () => shoutEnd(r)); }
+const shoutPow = g => g.en.map((e, s) => Math.round(e / Math.max(1, g.sideN[s])));
+function shoutEnd(r) {
+  const g = r.game; if (g.phase !== 'go') return; clearTimeout(r.timer); g.phase = 'rev';
+  const pw = shoutPow(g), best = Math.max(...pw); g.win = pw.map((v, s) => v === best && best > 0 ? s : -1).filter(s => s >= 0);
+  for (const s of g.win) sideAward(r, g, s, 300);
+  for (const [tok, e] of g.ind) award(r, r.players.get(tok), Math.min(300, Math.round(e)));
+}
+function sideEndRank(r, g, val) { endGame(r); g.rank = g.sideNames.map((n, s) => ({ n: n + ` (${g.sideN[s]}명)`, s: val(s), team: g.sideC[s] })).sort((a, b) => parseFloat(b.s) - parseFloat(a.s)); g.sideRank = true; }
+
 /* ---------------- host actions ---------------- */
 function hostAction(r, m, sock) {
   const g = r.game, a = m.a;
@@ -252,6 +351,10 @@ function hostAction(r, m, sock) {
       }
       else if (g.id === 'throw') { if (g.phase === 'intro' || g.phase === 'rev') throwRound(r); else if (g.phase === 'go') throwEnd(r); }
       else if (g.id === 'ten') { if (g.phase === 'intro' || (g.phase === 'rev' && !g.last)) tenRound(r); else if (g.phase === 'go') tenEnd(r); else if (g.phase === 'rev') { endGame(r); g.rank = [...g.sum].sort((a, b) => a[1] - b[1]).slice(0, 10).map(([t, e]) => ({ n: r.players.get(t)?.name || '?', s: '오차 합 ' + (e / 1000).toFixed(2) + '초', team: r.players.get(t)?.team })); } }
+      else if (g.id === 'rps') { if (g.phase === 'intro' || (g.phase === 'rev' && !g.last)) rpsRound(r); else if (g.phase === 'go') rpsEnd(r); else if (g.phase === 'rev') sideEndRank(r, g, s => g.wins[s] + '승'); }
+      else if (g.id === 'bak') { if (g.phase === 'intro') countdown(r, () => bakGo(r)); else if (g.phase === 'go') bakEnd(r); else if (g.phase === 'rev') sideEndRank(r, g, s => bakPct(g, s) + '%'); }
+      else if (g.id === 'flip') { if (g.phase === 'intro') countdown(r, () => flipGo(r)); else if (g.phase === 'go') flipEnd(r); else if (g.phase === 'rev') { const c = flipCount(g); sideEndRank(r, g, s => c[s] + '칸'); } }
+      else if (g.id === 'shout') { if (g.phase === 'intro') countdown(r, () => shoutGo(r)); else if (g.phase === 'go') shoutEnd(r); else if (g.phase === 'rev') { const pw = shoutPow(g); sideEndRank(r, g, s => pw[s] + ' 에너지'); } }
       else if (g.id === 'react') { if (g.phase === 'intro' || (g.phase === 'rev' && !g.last)) reactRound(r); else if (g.phase === 'rev') { endGame(r); g.rank = [...g.best].sort((a, b) => a[1] - b[1]).slice(0, 10).map(([t, ms]) => ({ n: r.players.get(t)?.name || '?', s: ms + 'ms', team: r.players.get(t)?.team })); } }
       break;
     case 'reveal': if (g && GAMES[g.id].type === 'q') reveal(r); break;
@@ -325,7 +428,7 @@ function hostView(r, full) {
     if (g.id === 'cho') G_.cho = chosung(it.a);
     if (g.id === 'cho' || g.id === 'emo') { G_.correct = [...g.answers.values()].filter(a => a.ok).length; G_.firsts = g.firsts || []; G_.answered = g.answers.size; if (g.phase === 'q') G_.item = { ...it, a: undefined }; }
     if (g.phase === 'q' && g.id !== 'cho' && g.id !== 'emo' && g.id !== 'bal') G_.item = { ...it, a: undefined, e: undefined };
-    if (g.id === 'bal' && g.phase === 'q') { let A = 0; for (const a of g.answers.values()) if (a.v === 'A') A++; G_.live = { A, B: g.answers.size - A }; }
+    if (isVote(g) && g.phase === 'q') { let A = 0; for (const a of g.answers.values()) if (a.v === 'A') A++; G_.live = { A, B: g.answers.size - A }; }
     if (g.phase === 'rev') { G_.dist = g.dist; G_.top = [...g.answers].filter(([, a]) => a.pts).sort((a, b) => b[1].pts - a[1].pts).slice(0, 5).map(([t, a]) => ({ n: r.players.get(t)?.name, s: a.pts })); }
     if (g.id === 'ox') { G_.alive = g.alive.size; G_.out = g.out; G_.canRevive = !!(g.lastOut && g.lastOut.length); }
   }
@@ -346,6 +449,13 @@ function hostView(r, full) {
     if (g.throws) G_.top = g.throws.slice().sort((a, b) => b.s - a.s).slice(0, 5); }
   if (g.id === 'ten') { G_.round = g.round; G_.rounds = g.rounds; G_.top = g.top; G_.done = g.res?.size || 0; G_.last = g.last; G_.teams = g.teams; G_.perfect = g.perfect; }
   if (g.id === 'react') { G_.round = g.round; G_.rounds = g.rounds; G_.top = g.top; G_.done = g.res?.size || 0; G_.fouls = g.fouls?.size || 0; G_.last = g.last; }
+  if (g.side && (g.id === 'rps' || g.id === 'bak' || g.id === 'flip' || g.id === 'shout')) { G_.sideNames = g.sideNames; G_.sideC = g.sideC; G_.sideN = g.sideN; G_.win = g.win; }
+  if (g.id === 'rps') { G_.round = g.round; G_.rounds = g.rounds; G_.wins = g.wins; G_.done = g.hands?.size || 0; G_.res = g.res; G_.last = g.last; }
+  if (g.id === 'bak' && g.hits) { G_.pct = g.sideN.map((_, s) => bakPct(g, s)); G_.hits = g.hits; G_.top = [...g.ind].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([t, h]) => ({ n: r.players.get(t)?.name || '?', s: h })); }
+  if (g.id === 'flip' && g.board) { G_.board = g.board.join(''); G_.cols = g.cols; G_.cnt = flipCount(g); }
+  if (g.id === 'shout' && g.en) { G_.pow = shoutPow(g); G_.top = [...g.ind].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([t, e]) => ({ n: r.players.get(t)?.name || '?', s: Math.round(e) })); }
+  if (g.id === 'sync') { G_.sync = g.phase === 'rev' ? g.sync : undefined; if (g.phase === 'end') G_.syncRank = g.syncRank; }
+  if (g.sideRank) G_.sideRank = true;
   if (g.id === 'draw') { G_.exclude = g.exclude; G_.names = g.names; G_.wname = g.phase === 'won' || g.phase === 'spin' ? g.wname : undefined; G_.pool = connected(r).filter(p => !(g.exclude && r.winners.has(p.token))).length; }
   v.game = G_; return v;
 }
@@ -362,9 +472,10 @@ function playerView(r, p) {
   if (GAMES[g.id].type === 'q' && g.items && g.i >= 0 && g.i < g.n) {
     const it = g.items[g.i], a = g.answers.get(p.token);
     G_.my = a ? { v: a.v, ok: a.ok, tries: a.tries, pts: a.pts, last: a.guesses?.at(-1) } : null;
-    if (g.id === 'quiz') { G_.q = it.q; G_.c = it.c; if (g.phase === 'rev') G_.a = it.a; }
+    if (isQuiz(g)) { G_.q = it.q; G_.c = it.c; if (g.phase === 'rev') G_.a = it.a; }
     if (g.id === 'ox') { G_.q = it.q; G_.alive = g.alive.has(p.token); if (g.phase === 'rev') G_.a = it.a; }
-    if (g.id === 'bal') { G_.A = it.a; G_.B = it.b; if (g.phase === 'rev' && g.dist) G_.dist = g.dist; }
+    if (isVote(g)) { G_.A = it.a; G_.B = it.b; if (g.phase === 'rev' && g.dist) G_.dist = g.dist; }
+    if (g.id === 'sync' && g.phase === 'rev' && g.sync) { const s = g.sync.find(x => x.i === (r.teamMode ? p.team : 0)); if (s) G_.maj = s.maj, G_.ratio = s.ratio; }
     if (g.id === 'cho') { G_.q = chosung(it.a); G_.h = it.h; if (g.phase === 'rev') G_.a = it.a; }
     if (g.id === 'emo') { G_.q = it.e; G_.len = [...it.a.replace(/\s/g, '')].length; if (g.phase === 'rev') G_.a = it.a; }
   }
@@ -381,6 +492,11 @@ function playerView(r, p) {
   if (g.id === 'throw') { G_.round = g.round; G_.rounds = g.rounds; G_.wind = g.wind; G_.thrown = !!g.thrown?.has(p.token); G_.mine = (g.throws || []).find(t => t.tok === p.token)?.s; G_.total = g.total?.get(p.token) || 0; }
   if (g.id === 'ten') { G_.round = g.round; G_.rounds = g.rounds; G_.mine = g.res?.get(p.token); if (g.phase === 'rev') { G_.myRank = g.top ? g.top.findIndex(x => x.n === p.name) + 1 : 0; } }
   if (g.id === 'react') { G_.round = g.round; G_.rounds = g.rounds; G_.mine = g.res?.get(p.token); G_.foul = g.fouls?.has(p.token); G_.best = g.best?.get(p.token); }
+  if (g.side && (g.id === 'rps' || g.id === 'bak' || g.id === 'flip' || g.id === 'shout')) { const s = g.side.get(p.token); G_.side = s; G_.sideNames = g.sideNames; G_.sideC = g.sideC; G_.win = g.win; }
+  if (g.id === 'rps') { G_.round = g.round; G_.rounds = g.rounds; G_.hand = g.hands?.get(p.token); if (g.res && G_.side !== undefined) { G_.teamHand = g.res.hand[G_.side]; G_.beat = g.res.beat[G_.side]; } G_.wins = g.wins?.[G_.side]; }
+  if (g.id === 'bak' && g.hits) { G_.pct = G_.side !== undefined ? bakPct(g, G_.side) : 0; G_.mine = g.ind.get(p.token) || 0; }
+  if (g.id === 'flip' && g.board) { G_.board = g.board.join(''); G_.cols = g.cols; G_.mine = g.fl.get(p.token) || 0; }
+  if (g.id === 'shout' && g.en) { G_.mine = Math.round(g.ind.get(p.token) || 0); }
   if (g.id === 'draw') { G_.won = g.phase === 'won' && g.winner === p.token; G_.wname = g.phase === 'won' ? g.wname : null; }
   v.game = G_; return v;
 }
@@ -463,6 +579,18 @@ io.on('connection', sock => {
   sock.on('ten', m => { if (!ok()) return; const [r, p] = me(); const g = r?.game; if (!p || g?.id !== 'ten' || g.phase !== 'go' || g.res.has(p.token)) return;
     const ms = Math.round(+m?.ms); if (!(ms >= 1000 && ms <= 20000)) return;
     g.res.set(p.token, ms); markMe(r, p); r.dirtyLive = true; if (g.res.size >= connected(r).length) setTimer(r, 1200, () => tenEnd(r)); });
+  sock.on('rps', h => { if (!ok()) return; const [r, p] = me(); const g = r?.game; if (!p || g?.id !== 'rps' || g.phase !== 'go' || !BEATS[h]) return;
+    sideOf(r, g, p); g.hands.set(p.token, h); markMe(r, p); r.dirtyLive = true; });
+  sock.on('bak', m => { if (!ok()) return; const [r, p] = me(); const g = r?.game; if (!p || g?.id !== 'bak' || g.phase !== 'go') return;
+    if (!limit(g, p.token, 1, 4)) return; const s = sideOf(r, g, p), pw = +m?.p || 0, hit = pw >= 0.25 && pw <= 0.95;
+    if (hit) { const was = bakPct(g, s); g.hits[s]++; g.ind.set(p.token, (g.ind.get(p.token) || 0) + 1); if (was < 100 && bakPct(g, s) >= 100) { g.opened.push(s); r.dirtyP = true; if (g.opened.length >= g.sideN.filter(x => x).length) setTimer(r, 1500, () => bakEnd(r)); } }
+    sock.emit('bakr', { hit, low: pw < 0.25 }); markMe(r, p); });
+  sock.on('flip', i => { if (!ok()) return; const [r, p] = me(); const g = r?.game; if (!p || g?.id !== 'flip' || g.phase !== 'go') return;
+    i = +i; if (!(i >= 0 && i < g.board.length) || !limit(g, p.token, 1, 6)) return; const s = sideOf(r, g, p); if (g.board[i] === s) return;
+    g.board[i] = s; g.fl.set(p.token, (g.fl.get(p.token) || 0) + 1); r.dirtyLive = true; if (!g.lastP || now() - g.lastP > 350) { g.lastP = now(); r.dirtyP = true; } });
+  sock.on('shout', lv => { if (!ok()) return; const [r, p] = me(); const g = r?.game; if (!p || g?.id !== 'shout' || g.phase !== 'go') return;
+    if (!limit(g, p.token, 1, 6)) return; const s = sideOf(r, g, p), v = Math.max(0, Math.min(1, +lv || 0)) * 4;
+    g.en[s] += v; g.ind.set(p.token, (g.ind.get(p.token) || 0) + v); r.dirtyLive = true; if (!g.lastP || now() - g.lastP > 600) { g.lastP = now(); markMe(r, p); } });
   sock.on('react', m => { if (!ok()) return; const [r, p] = me(); const g = r?.game; if (!p || g?.id !== 'react') return;
     if (g.phase === 'wait') { g.fouls.add(p.token); markMe(r, p); return; }
     if (g.phase !== 'go' || g.res.has(p.token) || g.fouls.has(p.token)) return;
