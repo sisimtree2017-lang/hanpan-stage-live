@@ -101,7 +101,7 @@ sock.on('connect', () => {
 sock.on('disconnect', () => toast('서버 연결이 끊겼어요. 자동으로 다시 연결합니다…'));
 sock.on('h', s => { if (starting) return;
   offset = s.now - Date.now();
-  if (s.players) { const before = players.filter(p => p.on).length; players = s.players; const nb = players.filter(p => p.n.startsWith('🤖봇')).length; $('#bBotX').hidden = !nb; $('#bBotX').textContent = `🤖 봇 ${nb}명 모두 내보내기`; if (players.filter(p => p.on).length > before && S && !S.game) SFX.join(); }
+  if (s.players) { const before = players.filter(p => p.on).length; players = s.players; const nb = players.filter(p => p.n.startsWith('🤖봇')).length; $('#bBotX').hidden = !nb; $('#bBotX').textContent = `🤖 봇 ${nb}명 내보내기`; if (players.filter(p => p.on).length > before && S && !S.game) SFX.join(); }
   if (s.packs) packs = s.packs;
   const prev = S; S = s; onChange(prev, s); liveFx(prev, s); AUD.bgm(view === 'award' ? 'lobby' : musicFor(s)); render();
 });
