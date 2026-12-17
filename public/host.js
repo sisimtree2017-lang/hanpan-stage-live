@@ -103,7 +103,7 @@ sock.on('h', s => { if (starting) return;
   offset = s.now - Date.now();
   if (s.players) { const before = players.filter(p => p.on).length; players = s.players; const nb = players.filter(p => p.n.startsWith('🤖봇')).length; $('#bBotX').hidden = !nb; $('#bBotX').textContent = `🤖 봇 ${nb}명 내보내기`; if (players.filter(p => p.on).length > before && S && !S.game) SFX.join(); }
   if (s.packs) packs = s.packs;
-  const prev = S; S = s; onChange(prev, s); liveFx(prev, s); AUD.bgm(view === 'award' ? 'lobby' : musicFor(s)); render();
+  const prev = S; S = s; try { sessionStorage.setItem('hpl_live', s.pin); } catch (e) {} onChange(prev, s); liveFx(prev, s); AUD.bgm(view === 'award' ? 'lobby' : musicFor(s)); render();
 });
 sock.on('ai', r => { stat(r.ok ? `완료! ${r.n}개가 준비됐어요. 아래에서 확인하고 고칠 수 있습니다.` : r.msg, !r.ok); if (r.ok) { packs[r.game] = r.text; if ($('#pGame').value === r.game) $('#pText').value = r.text; } $('#pAI').disabled = $('#pAIadd').disabled = false; });
 
@@ -137,6 +137,9 @@ let starting = false;
 function startScreen() {
   starting = true; for (const id of ['#bQR', '#bBoard', '#bAward']) $(id).hidden = true; AUD.bgm('lobby');
   const saved = store.get('host', null);
+  // 같은 탭에서 새로고침(F5)했거나 서버가 잠깐 끊겼다 돌아온 경우: 묻지 않고 하던 방으로 바로 복귀
+  let live = null; try { live = sessionStorage.getItem('hpl_live'); } catch (e) {}
+  if (saved && live && live === String(saved.pin)) { app.innerHTML = `<div class="start"><div class="sbox"><h1>진행하던 방으로 돌아가는 중…</h1></div></div>`; sock.emit('host:resume', saved, x => { if (x?.ok) starting = false; else { try { sessionStorage.removeItem('hpl_live'); } catch (e) {} startScreen(); } }); return; }
   lastHTML = ''; $('#cnt').textContent = '방 없음';
   app.innerHTML = `<div class="start"><div class="sbox"><div class="eb">NEW ROOM</div><h1>방 만들기</h1><p class="mute">행사 이름을 넣고 방을 만들면 참가자용 QR이 생겨요.</p>
   <form id="cf"><input id="ct" maxlength="30" placeholder="행사 이름 (예: 2026 송년회)" autocomplete="off"><button class="pri" id="cGo">방 만들기</button></form></div>
@@ -420,7 +423,7 @@ function full() { try { document.fullscreenElement ? document.exitFullscreen() :
 $('#bFull').onclick = full;
 $('#bBot').onclick = () => { send('bots', { n: 5 }); toast('테스트 봇 5명이 들어왔어요. 게임을 시작하면 봇이 같이 플레이해요'); };
 $('#bBotX').onclick = () => { send('bots', { n: 0 }); toast('테스트 봇을 모두 내보냈어요'); };
-$('#bNew').onclick = () => { if (!confirm('새 방을 만들까요?\n지금 방은 \'이어서 하기\'로 다시 열 수 있어요.')) return; S = null; view = 'main'; startScreen(); };
+$('#bNew').onclick = () => { if (!confirm('새 방을 만들까요?\n지금 방은 \'이어서 하기\'로 다시 열 수 있어요.')) return; S = null; view = 'main'; try { sessionStorage.removeItem('hpl_live'); } catch (e) {} startScreen(); };
 $('#bMenu').onclick = e => { e.stopPropagation(); $('#menu').hidden = !$('#menu').hidden; };
 document.addEventListener('click', e => { if (!e.target.closest('#bMenu')) $('#menu').hidden = true; });
 $('#bBoard').onclick = () => { view = 'board'; lastHTML = ''; render(); };

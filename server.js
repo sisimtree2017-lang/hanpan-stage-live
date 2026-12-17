@@ -142,7 +142,9 @@ function makeSides(r, g) {
 }
 function sideOf(r, g, p) {
   let s = g.side.get(p.token);
-  if (s === undefined) { s = r.teamMode ? p.team % r.teamCount : (g.sideN[0] <= g.sideN[1] ? 0 : 1); g.side.set(p.token, s); g.sideN[s]++; }
+  if (s === undefined) { // 늦게 들어온 사람: 팀이 맞으면 자기 팀, 아니면 인원이 적은 편으로
+    const n = g.sideN.length; s = r.teamMode && n === r.teamCount ? p.team % n : g.sideN.indexOf(Math.min(...g.sideN)); if (!(s >= 0 && s < n)) s = 0;
+    g.side.set(p.token, s); g.sideN[s]++; }
   return s;
 }
 const sideAward = (r, g, s, pts) => { for (const [tok, x] of g.side) if (x === s) award(r, r.players.get(tok), pts); };
@@ -440,7 +442,7 @@ function hostAction(r, m, sock) {
     case 'drawex': if (g && g.id === 'draw') g.exclude = !g.exclude; break;
     case 'end': clearTimeout(r.timer); r.game = null; break;
     case 'lock': r.locked = !r.locked; break;
-    case 'teams': r.teamMode = !!m.on; r.teamCount = Math.min(8, Math.max(2, +m.count || r.teamCount)); if (Array.isArray(m.names)) m.names.forEach((n, i) => { if (i < 8) r.teamNames[i] = clip(n, 10) || r.teamNames[i]; }); rebalance(r); break;
+    case 'teams': if (g) return '게임 중에는 팀을 바꿀 수 없어요. 게임을 끝낸 뒤 바꿔 주세요.'; r.teamMode = !!m.on; r.teamCount = Math.min(8, Math.max(2, +m.count || r.teamCount)); if (Array.isArray(m.names)) m.names.forEach((n, i) => { if (i < 8) r.teamNames[i] = clip(n, 10) || r.teamNames[i]; }); rebalance(r); break;
     case 'bots': {
       if (+m.n > 0) { let k = [...r.players.values()].filter(p => p.bot).length; const n = Math.min(+m.n, MAX_PLAYERS - r.players.size, 100);
         for (let i = 0; i < n; i++) { k++; const p = { token: rid(16), id: rid(6), name: '🤖봇' + k, team: assignTeam(r), score: 0, sid: 'bot:' + rid(6), bot: true, joined: now(), skill: 0.45 + Math.random() * 0.45 }; r.players.set(p.token, p); } }
@@ -582,13 +584,13 @@ function playerView(r, p) {
 
 /* ---------------- broadcast loop ---------------- */
 setInterval(() => {
-  for (const r of rooms.values()) {
+  for (const r of rooms.values()) try {
     const live = r.game && (r.game.phase === 'go' || r.game.phase === 'q' || r.game.phase === 'vote');
     if (r.dirtyH || (live && r.dirtyLive)) { io.to('h:' + r.pin).emit('h', hostView(r)); r.dirtyH = false; r.dirtyLive = false; }
     if (r.dirtyP) { r.dirtyP = false; for (const p of r.players.values()) if (p.sid && !p.bot) io.to(p.sid).emit('p', playerView(r, p)); }
     else if (r.dirtyMe) { for (const tok of r.dirtyMe) { const p = r.players.get(tok); if (p?.sid && !p.bot) io.to(p.sid).emit('p', playerView(r, p)); } }
     r.dirtyMe = null;
-  }
+  } catch (e) { console.error('broadcast', e); r.dirtyMe = null; }
 }, 150);
 const markMe = (r, p) => { (r.dirtyMe ||= new Set()).add(p.token); r.dirtyLive = true; };
 
@@ -681,7 +683,7 @@ function botTick(r) {
     }
   }
 }
-setInterval(() => { for (const r of rooms.values()) if (r.game) botTick(r); }, 250);
+setInterval(() => { for (const r of rooms.values()) if (r.game) try { botTick(r); } catch (e) { console.error('bots', e); } }, 250);
 
 /* ---------------- sockets ---------------- */
 io.on('connection', sock => {
@@ -730,7 +732,7 @@ io.on('connection', sock => {
     cb({ token: p.token, pin: r.pin, name: p.name }); touch(r);
   });
   const me = () => { const r = room(); const p = r && r.players.get(sock.data.tok); return p && p.sid === sock.id ? [r, p] : []; };
-  for (const k in ACT) sock.on(k, v => { if (!ok()) return; const [r, p] = me(); if (p) ACT[k](r, p, v, (e, d) => sock.emit(e, d)); });
+  for (const k in ACT) sock.on(k, v => { if (!ok()) return; const [r, p] = me(); if (p) try { ACT[k](r, p, v, (e, d) => sock.emit(e, d)); } catch (e) { console.error('act', k, e); } });
 
   sock.on('disconnect', () => {
     const r = room(); if (!r) return;
@@ -760,5 +762,11 @@ setInterval(() => { for (const [pin, r] of rooms) if (now() - r.last > ROOM_TTL 
 for (const s of ['SIGTERM', 'SIGINT']) process.on(s, () => { save(); process.exit(0); });
 
 load();
+// 현장 안전장치: 예상 못 한 오류가 나도 서버(=행사)가 멈추지 않게 기록만 하고 계속 진행
+process.on('uncaughtException', e => console.error('uncaught', e));
+process.on('unhandledRejection', e => console.error('unhandled', e));
+// Render 무료 서버는 15분 동안 요청이 없으면 잠듦 → 최근 2시간 안에 진행 화면이 쓰인 방이 있으면 10분마다 스스로 깨워 둠(쉬는 시간 대비)
+const SELF = process.env.RENDER_EXTERNAL_URL;
+if (SELF) setInterval(() => { if ([...rooms.values()].some(r => now() - (r.hostSeen || r.last || 0) < 2 * 3600e3)) fetch(SELF + '/health').catch(() => {}); }, 600e3);
 srv.listen(PORT, () => console.log(`위드아크 스마트 팀빌딩 LIVE on :${PORT}  (host: /host, players: /)  AI: ${anthropic ? 'on' : 'off'}`));
 module.exports = { srv };
