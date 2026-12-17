@@ -160,7 +160,7 @@ function startGame(r, id, opt = {}) {
     if (id === 'ox') g.alive = new Set(connected(r).map(p => p.token));
   }
   if (id === 'liar') { g.cats = parse.liar(r.packs.liar); g.phase = 'setup'; g.stageN = Math.min(6, Math.max(3, +opt.stage || 5)); if (!g.cats.length) { r.game = null; return '라이어 단어가 없습니다.'; } }
-  if (id === 'throw') { g.round = 0; g.rounds = 3; g.total = new Map(); }
+  if (id === 'throw') { g.round = 0; g.rounds = 3; g.total = new Map(); g.far = 70; }
   if (id === 'react') { g.round = 0; g.rounds = 3; g.best = new Map(); }
   if (id === 'ten') { g.round = 0; g.rounds = 3; g.sum = new Map(); }
   if (id === 'draw') { g.phase = 'ready'; g.exclude = opt.exclude !== false; }
@@ -296,7 +296,7 @@ function tugEnd(r) {
   if (g.win >= 0) for (const [tok, s] of g.side) if (s === g.win) award(r, r.players.get(tok), 300);
 }
 function throwRound(r) {
-  const g = r.game; g.round++; g.phase = 'go'; g.wind = Math.round((Math.random() * 2 - 1) * 10) / 10; g.throws = []; g.thrown = new Set();
+  const g = r.game; g.round++; g.phase = 'go'; g.wind = Math.round((Math.random() * 2 - 1) * 10) / 10; g.far = 50 + Math.round(Math.random() * 35); g.throws = []; g.thrown = new Set();
   g.endsAt = now() + g.sec * 1000; setTimer(r, g.sec * 1000, () => throwEnd(r));
 }
 function throwEnd(r) { const g = r.game; if (g.phase !== 'go') return; clearTimeout(r.timer); g.phase = g.round >= g.rounds ? 'end2' : 'rev'; if (g.phase === 'end2') { endGame(r); g.rank = [...g.total].sort((a, b) => b[1] - a[1]).slice(0, 10).map(([t, s]) => ({ n: r.players.get(t)?.name || '?', s, team: r.players.get(t)?.team })); } }
@@ -363,9 +363,10 @@ function puzEnd(r) {
 function puzSolved(r, p) { const g = r.game; g.done.set(p.token, now() - g.t0); g.order.push(p.token); markMe(r, p); r.dirtyLive = true; if (g.order.length >= connected(r).length) setTimer(r, 1500, () => puzEnd(r)); }
 
 /* ---- 하늘 박 터뜨리기: 오재미를 던져 팀 게이지 100%면 박이 열림 ---- */
-const BAK_K = 30; // 1인당 명중 30번이면 게이지 100%
+const BAK_K = 10; // 1인당 명중 10번이면 게이지 100%
+const BAK_P = 2600, bakX = (g, t) => Math.sin(2 * Math.PI * (t - g.t0) / BAK_P); // 박이 좌우로 흔들림(-1~1)
 const bakPct = (g, s) => Math.min(100, Math.round(g.hits[s] / (Math.max(1, g.sideN[s]) * BAK_K) * 100));
-function bakGo(r) { const g = r.game; g.phase = 'go'; g.endsAt = now() + g.sec * 1000; g.hits = Array(g.sideN.length).fill(0); g.ind = new Map(); g.opened = []; g.rate = new Map(); setTimer(r, g.sec * 1000, () => bakEnd(r)); }
+function bakGo(r) { const g = r.game; g.phase = 'go'; g.t0 = now(); g.endsAt = now() + g.sec * 1000; g.hits = Array(g.sideN.length).fill(0); g.ind = new Map(); g.opened = []; g.rate = new Map(); setTimer(r, g.sec * 1000, () => bakEnd(r)); }
 function bakEnd(r) {
   const g = r.game; if (g.phase !== 'go') return; clearTimeout(r.timer); g.phase = 'rev';
   const pc = g.sideN.map((_, s) => bakPct(g, s)), best = Math.max(...pc); g.win = pc.map((v, s) => v === best && best > 0 ? s : -1).filter(s => s >= 0);
@@ -440,6 +441,11 @@ function hostAction(r, m, sock) {
     case 'end': clearTimeout(r.timer); r.game = null; break;
     case 'lock': r.locked = !r.locked; break;
     case 'teams': r.teamMode = !!m.on; r.teamCount = Math.min(8, Math.max(2, +m.count || r.teamCount)); if (Array.isArray(m.names)) m.names.forEach((n, i) => { if (i < 8) r.teamNames[i] = clip(n, 10) || r.teamNames[i]; }); rebalance(r); break;
+    case 'bots': {
+      if (+m.n > 0) { let k = [...r.players.values()].filter(p => p.bot).length; const n = Math.min(+m.n, MAX_PLAYERS - r.players.size, 100);
+        for (let i = 0; i < n; i++) { k++; const p = { token: rid(16), id: rid(6), name: '🤖봇' + k, team: assignTeam(r), score: 0, sid: 'bot:' + rid(6), bot: true, joined: now(), skill: 0.45 + Math.random() * 0.45 }; r.players.set(p.token, p); } }
+      else for (const p of [...r.players.values()]) if (p.bot) r.players.delete(p.token);
+      r.plVer++; r.dirtyH = true; break; }
     case 'kick': { const p = [...r.players.values()].find(x => x.id === m.id); if (p) { if (p.sid) io.to(p.sid).emit('kicked'); r.players.delete(p.token); r.plVer++; } break; }
     case 'resetScores': for (const p of r.players.values()) p.score = 0; r.winners.clear(); r.plVer++; break;
     case 'pack': if (DEF[m.game] !== undefined) r.packs[m.game] = String(m.text || '').slice(0, 20000); break;
@@ -512,13 +518,13 @@ function hostView(r, full) {
     G_.winTeam = g.winTeam;
   }
   if (g.id === 'tug' && g.side) { G_.sideN = g.sideN; G_.sideNames = g.sideNames; G_.pos = g.pull ? tugCalc(r) : 0; G_.win = g.win; G_.pull = g.pull; }
-  if (g.id === 'throw') { G_.round = g.round; G_.rounds = g.rounds; G_.wind = g.wind; G_.throws = (g.throws || []).slice(-40); G_.thrown = g.thrown?.size || 0;
+  if (g.id === 'throw') { G_.far = g.far; G_.round = g.round; G_.rounds = g.rounds; G_.wind = g.wind; G_.throws = (g.throws || []).slice(-40); G_.thrown = g.thrown?.size || 0;
     if (g.throws) G_.top = g.throws.slice().sort((a, b) => b.s - a.s).slice(0, 5); }
   if (g.id === 'ten') { G_.round = g.round; G_.rounds = g.rounds; G_.top = g.top; G_.done = g.res?.size || 0; G_.last = g.last; G_.teams = g.teams; G_.perfect = g.perfect; }
   if (g.id === 'react') { G_.round = g.round; G_.rounds = g.rounds; G_.top = g.top; G_.done = g.res?.size || 0; G_.fouls = g.fouls?.size || 0; G_.last = g.last; }
   if (g.side && (g.id === 'rps' || g.id === 'bak' || g.id === 'flip' || g.id === 'shout')) { G_.sideNames = g.sideNames; G_.sideC = g.sideC; G_.sideN = g.sideN; G_.win = g.win; }
   if (g.id === 'rps') { G_.round = g.round; G_.rounds = g.rounds; G_.wins = g.wins; G_.done = g.hands?.size || 0; G_.res = g.res; G_.last = g.last; }
-  if (g.id === 'bak' && g.hits) { G_.pct = g.sideN.map((_, s) => bakPct(g, s)); G_.hits = g.hits; G_.top = [...g.ind].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([t, h]) => ({ n: r.players.get(t)?.name || '?', s: h })); }
+  if (g.id === 'bak' && g.hits) { G_.t0 = g.t0; G_.pct = g.sideN.map((_, s) => bakPct(g, s)); G_.hits = g.hits; G_.top = [...g.ind].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([t, h]) => ({ n: r.players.get(t)?.name || '?', s: h })); }
   if (g.id === 'flip' && g.board) { G_.board = g.board.join(''); G_.cols = g.cols; G_.cnt = flipCount(g); }
   if (g.id === 'shout' && g.en) { G_.pow = shoutPow(g); G_.top = [...g.ind].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([t, e]) => ({ n: r.players.get(t)?.name || '?', s: Math.round(e) })); }
   if (g.id === 'sync') { G_.sync = g.phase === 'rev' ? g.sync : undefined; if (g.phase === 'end') G_.syncRank = g.syncRank; }
@@ -559,12 +565,12 @@ function playerView(r, p) {
   }
   if (g.id === 'run') { G_.goal = GOAL; G_.prog = g.prog?.get(p.token) || 0; G_.place = g.finish ? g.finish.indexOf(p.token) + 1 : 0; G_.in = !!g.prog?.has(p.token); }
   if (g.id === 'tug' && g.side) { G_.side = g.side.get(p.token); G_.sideNames = g.sideNames; G_.win = g.win; G_.pos = Math.round((g.pos || 0) * 10) / 10; }
-  if (g.id === 'throw') { G_.round = g.round; G_.rounds = g.rounds; G_.wind = g.wind; G_.thrown = !!g.thrown?.has(p.token); G_.mine = (g.throws || []).find(t => t.tok === p.token)?.s; G_.total = g.total?.get(p.token) || 0; }
+  if (g.id === 'throw') { G_.far = g.far; G_.round = g.round; G_.rounds = g.rounds; G_.wind = g.wind; G_.thrown = !!g.thrown?.has(p.token); G_.mine = (g.throws || []).find(t => t.tok === p.token)?.s; G_.total = g.total?.get(p.token) || 0; }
   if (g.id === 'ten') { G_.round = g.round; G_.rounds = g.rounds; G_.mine = g.res?.get(p.token); if (g.phase === 'rev') { G_.myRank = g.top ? g.top.findIndex(x => x.n === p.name) + 1 : 0; } }
   if (g.id === 'react') { G_.round = g.round; G_.rounds = g.rounds; G_.mine = g.res?.get(p.token); G_.foul = g.fouls?.has(p.token); G_.best = g.best?.get(p.token); }
   if (g.side && (g.id === 'rps' || g.id === 'bak' || g.id === 'flip' || g.id === 'shout')) { const s = g.side.get(p.token); G_.side = s; G_.sideNames = g.sideNames; G_.sideC = g.sideC; G_.win = g.win; }
   if (g.id === 'rps') { G_.round = g.round; G_.rounds = g.rounds; G_.hand = g.hands?.get(p.token); if (g.res && G_.side !== undefined) { G_.teamHand = g.res.hand[G_.side]; G_.beat = g.res.beat[G_.side]; } G_.wins = g.wins?.[G_.side]; }
-  if (g.id === 'bak' && g.hits) { G_.pct = G_.side !== undefined ? bakPct(g, G_.side) : 0; G_.mine = g.ind.get(p.token) || 0; }
+  if (g.id === 'bak' && g.hits) { G_.t0 = g.t0; G_.pct = G_.side !== undefined ? bakPct(g, G_.side) : 0; G_.mine = g.ind.get(p.token) || 0; }
   if (g.id === 'flip' && g.board) { G_.board = g.board.join(''); G_.cols = g.cols; G_.mine = g.fl.get(p.token) || 0; }
   if (g.id === 'shout' && g.en) { G_.mine = Math.round(g.ind.get(p.token) || 0); }
   if ((g.id === 'cube' || g.id === 'match') && g.done) { G_.round = g.round; G_.rounds = g.rounds; G_.mine = g.done.get(p.token); G_.place = g.order.indexOf(p.token) + 1; G_.tries = g.tries.get(p.token) || 0;
@@ -579,12 +585,103 @@ setInterval(() => {
   for (const r of rooms.values()) {
     const live = r.game && (r.game.phase === 'go' || r.game.phase === 'q' || r.game.phase === 'vote');
     if (r.dirtyH || (live && r.dirtyLive)) { io.to('h:' + r.pin).emit('h', hostView(r)); r.dirtyH = false; r.dirtyLive = false; }
-    if (r.dirtyP) { r.dirtyP = false; for (const p of r.players.values()) if (p.sid) io.to(p.sid).emit('p', playerView(r, p)); }
-    else if (r.dirtyMe) { for (const tok of r.dirtyMe) { const p = r.players.get(tok); if (p?.sid) io.to(p.sid).emit('p', playerView(r, p)); } }
+    if (r.dirtyP) { r.dirtyP = false; for (const p of r.players.values()) if (p.sid && !p.bot) io.to(p.sid).emit('p', playerView(r, p)); }
+    else if (r.dirtyMe) { for (const tok of r.dirtyMe) { const p = r.players.get(tok); if (p?.sid && !p.bot) io.to(p.sid).emit('p', playerView(r, p)); } }
     r.dirtyMe = null;
   }
 }, 150);
 const markMe = (r, p) => { (r.dirtyMe ||= new Set()).add(p.token); r.dirtyLive = true; };
+
+/* ---------------- player actions (휴대폰·테스트 봇 공용) ---------------- */
+const ACT = {};
+ACT.ans = (r, p, v, emit) => { if (!p || !r.game || GAMES[r.game.id].type !== 'q') return; qAnswer(r, p, v); markMe(r, p); };
+ACT.vote = (r, p, id, emit) => { const g = r?.game; if (!p || g?.id !== 'liar' || g.phase !== 'vote') return; const t = g.stage.find(t => r.players.get(t)?.id === id && t !== p.token); if (t) { g.votes.set(p.token, t); markMe(r, p); } };
+ACT.step = (r, p, n, emit) => { const g = r?.game; if (!p || g?.id !== 'run' || g.phase !== 'go') return;
+  if (!g.prog.has(p.token)) g.prog.set(p.token, 0); const cur = g.prog.get(p.token); if (cur >= GOAL) return;
+  const v = Math.min(GOAL, cur + limit(g, p.token, n, 14)); g.prog.set(p.token, v);
+  if (v >= GOAL) { g.finish.push(p.token); markMe(r, p); const on = connected(r).length; if (g.finish.length >= Math.min(on, g.prog.size)) setTimer(r, 1500, () => runEnd(r)); }
+  r.dirtyLive = true; };
+ACT.tap = (r, p, n, emit) => { const g = r?.game; if (!p || g?.id !== 'tug' || g.phase !== 'go') return;
+  let s = g.side.get(p.token); if (s === undefined) { s = g.sideN[0] <= g.sideN[1] ? 0 : 1; g.side.set(p.token, s); g.sideN[s]++; }
+  g.pull[s] += limit(g, p.token, n, 15); if (Math.abs(tugCalc(r)) >= 70) setTimer(r, 0, () => tugEnd(r)); r.dirtyLive = true; if (!g.lastP || now() - g.lastP > 450) { g.lastP = now(); r.dirtyP = true; } };
+ACT.throw = (r, p, m, emit) => { const g = r?.game; if (!p || g?.id !== 'throw' || g.phase !== 'go' || g.thrown.has(p.token)) return;
+  const pw = Math.max(0, Math.min(1, +m?.p || 0)), an = Math.max(-1, Math.min(1, +m?.a || 0));
+  const y = pw * 100, x = an * 40 + g.wind * 18 * pw, err = Math.hypot(x, y - g.far), s = Math.max(0, Math.round(100 - err * 3.2));
+  g.thrown.add(p.token); g.throws.push({ tok: p.token, n: p.name, team: p.team, x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10, s });
+  g.total.set(p.token, (g.total.get(p.token) || 0) + s); award(r, p, s * 3); markMe(r, p);
+  if (g.thrown.size >= connected(r).length) setTimer(r, 1500, () => throwEnd(r)); };
+ACT.ten = (r, p, m, emit) => { const g = r?.game; if (!p || g?.id !== 'ten' || g.phase !== 'go' || g.res.has(p.token)) return;
+  const ms = Math.round(+m?.ms); if (!(ms >= 1000 && ms <= 20000)) return;
+  g.res.set(p.token, ms); markMe(r, p); r.dirtyLive = true; if (g.res.size >= connected(r).length) setTimer(r, 1200, () => tenEnd(r)); };
+ACT.rps = (r, p, h, emit) => { const g = r?.game; if (!p || g?.id !== 'rps' || g.phase !== 'go' || !BEATS[h]) return;
+  sideOf(r, g, p); g.hands.set(p.token, h); markMe(r, p); r.dirtyLive = true; };
+ACT.bak = (r, p, m, emit) => { const g = r?.game; if (!p || g?.id !== 'bak' || g.phase !== 'go') return;
+  if (!limit(g, p.token, 1, 3)) return; const s = sideOf(r, g, p), pw = +m?.p || 0, a = Math.max(-1.5, Math.min(1.5, +m?.a || 0));
+  const t = Math.abs((+m?.t || 0) - now()) < 1500 ? +m.t : now(), x = bakX(g, t), lo = pw < 0.45, hi = pw > 0.9, off = a - x, hit = !lo && !hi && Math.abs(off) <= 0.3;
+  if (hit) { const was = bakPct(g, s); g.hits[s]++; g.ind.set(p.token, (g.ind.get(p.token) || 0) + 1); if (was < 100 && bakPct(g, s) >= 100) { g.opened.push(s); r.dirtyP = true; if (g.opened.length >= g.sideN.filter(x => x).length) setTimer(r, 1500, () => bakEnd(r)); } }
+  emit('bakr', { hit, low: lo, high: hi, dir: hit || lo || hi ? 0 : Math.sign(off) }); markMe(r, p); };
+ACT.flip = (r, p, i, emit) => { const g = r?.game; if (!p || g?.id !== 'flip' || g.phase !== 'go') return;
+  i = +i; if (!(i >= 0 && i < g.board.length) || !limit(g, p.token, 1, 6)) return; const s = sideOf(r, g, p); if (g.board[i] === s) return;
+  g.board[i] = s; g.fl.set(p.token, (g.fl.get(p.token) || 0) + 1); r.dirtyLive = true; if (!g.lastP || now() - g.lastP > 350) { g.lastP = now(); r.dirtyP = true; } };
+ACT.shout = (r, p, lv, emit) => { const g = r?.game; if (!p || g?.id !== 'shout' || g.phase !== 'go') return;
+  if (!limit(g, p.token, 1, 6)) return; const s = sideOf(r, g, p), v = Math.max(0, Math.min(1, +lv || 0)) * 4;
+  g.en[s] += v; g.ind.set(p.token, (g.ind.get(p.token) || 0) + v); r.dirtyLive = true; if (!g.lastP || now() - g.lastP > 600) { g.lastP = now(); markMe(r, p); } };
+ACT.cube = (r, p, mv, emit) => { const g = r?.game; if (!p || g?.id !== 'cube' || g.phase !== 'go' || g.done.has(p.token) || !Array.isArray(mv) || mv.length > 300) return;
+  let b = g.cubeS; for (const m of mv) b = cubeMove(b, String(m)); if (b.join('') === g.cubeT.join('')) puzSolved(r, p); };
+ACT.match = (r, p, st, emit) => { const g = r?.game; if (!p || g?.id !== 'match' || g.phase !== 'go' || g.done.has(p.token)) return;
+  st = String(st); const right = g.puz.kind === 'eq' ? oneMove(g.puz.st, st) && eqTrue(eqRead(st)) : st.length === 24 && moveCount(g.puz.st, st) === g.puz.n && sqCount(st) === g.puz.k; g.tries.set(p.token, (g.tries.get(p.token) || 0) + 1);
+  emit('matchr', { ok: right }); if (right) puzSolved(r, p); else markMe(r, p); };
+ACT.react = (r, p, m, emit) => { const g = r?.game; if (!p || g?.id !== 'react') return;
+  if (g.phase === 'wait') { g.fouls.add(p.token); markMe(r, p); return; }
+  if (g.phase !== 'go' || g.res.has(p.token) || g.fouls.has(p.token)) return;
+  const ms = Math.round(+m?.ms); if (!(ms >= 80 && ms <= 3000)) return; // 80ms 미만은 사람이 낼 수 없는 기록
+  g.res.set(p.token, ms); markMe(r, p); if (g.res.size + g.fouls.size >= connected(r).length) setTimer(r, 600, () => reactEnd(r)); };
+
+/* ---------------- 테스트 봇: 혼자서도 팀 게임을 시험해 볼 수 있게 가짜 참가자가 휴대폰처럼 플레이 ---------------- */
+function cubeSolve(from, to) { // 너비 우선 탐색(섞은 횟수가 적어서 금방 찾음)
+  const goal = to.join(''), seen = new Map([[from.join(''), null]]); let q = [from];
+  const MV = ['r0', 'r1', 'r2', 'c0', 'c1', 'c2'];
+  for (let d = 0; d < 8 && q.length; d++) { const nq = [];
+    for (const b of q) { const k = b.join(''); if (k === goal) { const path = []; let c = k; while (seen.get(c)) { const [pk, m] = seen.get(c); path.unshift(m); c = pk; } return path; }
+      for (const m of MV) { const nb = cubeMove(b, m), nk = nb.join(''); if (!seen.has(nk)) { seen.set(nk, [k, m]); nq.push(nb); } } }
+    q = nq; }
+  return null;
+}
+function botTick(r) {
+  const g = r.game; if (!g) return; const bots = [...r.players.values()].filter(p => p.bot); if (!bots.length) return;
+  const T = now(), R = Math.random, noop = () => {};
+  const act = (p, k, v) => { try { ACT[k](r, p, v, noop); } catch (e) { console.error('bot', k, e.message); } };
+  const mem = g.botMem ||= new Map(), once = (p, key, fn) => { const k = p.token + ':' + key; if (!mem.has(k)) mem.set(k, fn()); return mem.get(k); };
+  const type = GAMES[g.id].type;
+  for (const p of bots) {
+    const sk = p.skill || 0.6, miss = 1.2 - sk;
+    if (type === 'q') {
+      if (g.phase !== 'q') continue; const it = g.items[g.i], a = g.answers.get(p.token);
+      if (isQuiz(g)) { if (!a && R() < 0.12) act(p, 'ans', R() < sk ? it.a : 1 + Math.floor(R() * 4)); }
+      else if (g.id === 'ox') { if (!a && g.alive.has(p.token) && R() < 0.15) act(p, 'ans', R() < sk + 0.1 ? it.a : (it.a === 'O' ? 'X' : 'O')); }
+      else if (isVote(g)) { if (!a && R() < 0.15) act(p, 'ans', R() < 0.55 ? 'A' : 'B'); }
+      else if ((!a || (!a.ok && a.tries < 5)) && R() < 0.05) act(p, 'ans', R() < sk * 0.6 ? it.a : pick(['몰라요', '음…', '정답?', '이거다']));
+      continue;
+    }
+    switch (g.id) {
+      case 'liar': if (g.phase === 'vote' && !g.votes.has(p.token) && R() < 0.1) { const c = g.stage.filter(t => t !== p.token); if (c.length) act(p, 'vote', r.players.get(pick(c))?.id); } break;
+      case 'run': if (g.phase === 'go') act(p, 'step', Math.max(1, Math.round(sk * 3 * (0.6 + R() * 0.8)))); break;
+      case 'tug': if (g.phase === 'go') act(p, 'tap', Math.max(1, Math.round(sk * 3 * (0.6 + R() * 0.8)))); break;
+      case 'throw': if (g.phase === 'go' && !g.thrown.has(p.token) && R() < 0.08) { const pw = Math.max(0, Math.min(1, g.far / 100 + (R() - 0.5) * 0.35 * miss)); act(p, 'throw', { p: pw, a: Math.max(-1, Math.min(1, -(g.wind * 18 * pw) / 40 + (R() - 0.5) * 0.5 * miss)) }); } break;
+      case 'ten': if (g.phase === 'go' && !g.res.has(p.token)) { const ms = once(p, 'ten' + g.round, () => Math.round(10000 + (R() - 0.5) * 2400 * miss)); if (T - (g.endsAt - 20000) >= ms) act(p, 'ten', { ms }); } break;
+      case 'react':
+        if (g.phase === 'wait' && R() < 0.004) act(p, 'react', {});
+        if (g.phase === 'go' && !g.res.has(p.token) && !g.fouls.has(p.token)) { const ms = once(p, 'rc' + g.round, () => Math.round(230 + R() * 350 * miss)); if (T - g.goAt >= ms) act(p, 'react', { ms }); } break;
+      case 'rps': if (g.phase === 'go' && !g.hands.has(p.token) && R() < 0.15) act(p, 'rps', pick(['R', 'P', 'S'])); break;
+      case 'bak': if (g.phase === 'go' && R() < 0.35) act(p, 'bak', { p: 0.38 + R() * 0.6, a: bakX(g, T) + (R() - 0.5) * 0.9 * miss, t: T }); break;
+      case 'flip': if (g.phase === 'go' && R() < 0.7) { const s = sideOf(r, g, p), c = []; for (let i = 0; i < g.board.length; i++) if (g.board[i] !== s) c.push(i); if (c.length) act(p, 'flip', pick(c)); } break;
+      case 'shout': if (g.phase === 'go') act(p, 'shout', Math.min(1, sk * 0.7 + R() * 0.3)); break;
+      case 'cube': if (g.phase === 'go' && !g.done.has(p.token)) { const at = once(p, 'cb' + g.round, () => R() < sk + 0.2 ? 6000 + R() * 25000 * miss : Infinity); if (T - g.t0 >= at) { const sol = once(p, 'cs' + g.round, () => cubeSolve(g.cubeS, g.cubeT)); if (sol) act(p, 'cube', sol); } } break;
+      case 'match': if (g.phase === 'go' && !g.done.has(p.token)) { const at = once(p, 'mt' + g.round, () => R() < sk + 0.1 ? 6000 + R() * 25000 * miss : Infinity); if (T - g.t0 >= at) act(p, 'match', g.puz.sol); } break;
+    }
+  }
+}
+setInterval(() => { for (const r of rooms.values()) if (r.game) botTick(r); }, 250);
 
 /* ---------------- sockets ---------------- */
 io.on('connection', sock => {
@@ -633,47 +730,7 @@ io.on('connection', sock => {
     cb({ token: p.token, pin: r.pin, name: p.name }); touch(r);
   });
   const me = () => { const r = room(); const p = r && r.players.get(sock.data.tok); return p && p.sid === sock.id ? [r, p] : []; };
-  sock.on('ans', v => { if (!ok()) return; const [r, p] = me(); if (!p || !r.game || GAMES[r.game.id].type !== 'q') return; qAnswer(r, p, v); markMe(r, p); });
-  sock.on('vote', id => { if (!ok()) return; const [r, p] = me(); const g = r?.game; if (!p || g?.id !== 'liar' || g.phase !== 'vote') return; const t = g.stage.find(t => r.players.get(t)?.id === id && t !== p.token); if (t) { g.votes.set(p.token, t); markMe(r, p); } });
-  sock.on('step', n => { if (!ok()) return; const [r, p] = me(); const g = r?.game; if (!p || g?.id !== 'run' || g.phase !== 'go') return;
-    if (!g.prog.has(p.token)) g.prog.set(p.token, 0); const cur = g.prog.get(p.token); if (cur >= GOAL) return;
-    const v = Math.min(GOAL, cur + limit(g, p.token, n, 14)); g.prog.set(p.token, v);
-    if (v >= GOAL) { g.finish.push(p.token); markMe(r, p); const on = connected(r).length; if (g.finish.length >= Math.min(on, g.prog.size)) setTimer(r, 1500, () => runEnd(r)); }
-    r.dirtyLive = true; });
-  sock.on('tap', n => { if (!ok()) return; const [r, p] = me(); const g = r?.game; if (!p || g?.id !== 'tug' || g.phase !== 'go') return;
-    let s = g.side.get(p.token); if (s === undefined) { s = g.sideN[0] <= g.sideN[1] ? 0 : 1; g.side.set(p.token, s); g.sideN[s]++; }
-    g.pull[s] += limit(g, p.token, n, 15); if (Math.abs(tugCalc(r)) >= 70) setTimer(r, 0, () => tugEnd(r)); r.dirtyLive = true; if (!g.lastP || now() - g.lastP > 450) { g.lastP = now(); r.dirtyP = true; } });
-  sock.on('throw', m => { if (!ok()) return; const [r, p] = me(); const g = r?.game; if (!p || g?.id !== 'throw' || g.phase !== 'go' || g.thrown.has(p.token)) return;
-    const pw = Math.max(0, Math.min(1, +m?.p || 0)), an = Math.max(-1, Math.min(1, +m?.a || 0));
-    const y = pw * 100, x = an * 40 + g.wind * 18 * pw, err = Math.hypot(x, y - 70), s = Math.max(0, Math.round(100 - err * 2.2));
-    g.thrown.add(p.token); g.throws.push({ tok: p.token, n: p.name, team: p.team, x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10, s });
-    g.total.set(p.token, (g.total.get(p.token) || 0) + s); award(r, p, s * 3); markMe(r, p);
-    if (g.thrown.size >= connected(r).length) setTimer(r, 1500, () => throwEnd(r)); });
-  sock.on('ten', m => { if (!ok()) return; const [r, p] = me(); const g = r?.game; if (!p || g?.id !== 'ten' || g.phase !== 'go' || g.res.has(p.token)) return;
-    const ms = Math.round(+m?.ms); if (!(ms >= 1000 && ms <= 20000)) return;
-    g.res.set(p.token, ms); markMe(r, p); r.dirtyLive = true; if (g.res.size >= connected(r).length) setTimer(r, 1200, () => tenEnd(r)); });
-  sock.on('rps', h => { if (!ok()) return; const [r, p] = me(); const g = r?.game; if (!p || g?.id !== 'rps' || g.phase !== 'go' || !BEATS[h]) return;
-    sideOf(r, g, p); g.hands.set(p.token, h); markMe(r, p); r.dirtyLive = true; });
-  sock.on('bak', m => { if (!ok()) return; const [r, p] = me(); const g = r?.game; if (!p || g?.id !== 'bak' || g.phase !== 'go') return;
-    if (!limit(g, p.token, 1, 4)) return; const s = sideOf(r, g, p), pw = +m?.p || 0, hit = pw >= 0.25 && pw <= 0.95;
-    if (hit) { const was = bakPct(g, s); g.hits[s]++; g.ind.set(p.token, (g.ind.get(p.token) || 0) + 1); if (was < 100 && bakPct(g, s) >= 100) { g.opened.push(s); r.dirtyP = true; if (g.opened.length >= g.sideN.filter(x => x).length) setTimer(r, 1500, () => bakEnd(r)); } }
-    sock.emit('bakr', { hit, low: pw < 0.25 }); markMe(r, p); });
-  sock.on('flip', i => { if (!ok()) return; const [r, p] = me(); const g = r?.game; if (!p || g?.id !== 'flip' || g.phase !== 'go') return;
-    i = +i; if (!(i >= 0 && i < g.board.length) || !limit(g, p.token, 1, 6)) return; const s = sideOf(r, g, p); if (g.board[i] === s) return;
-    g.board[i] = s; g.fl.set(p.token, (g.fl.get(p.token) || 0) + 1); r.dirtyLive = true; if (!g.lastP || now() - g.lastP > 350) { g.lastP = now(); r.dirtyP = true; } });
-  sock.on('shout', lv => { if (!ok()) return; const [r, p] = me(); const g = r?.game; if (!p || g?.id !== 'shout' || g.phase !== 'go') return;
-    if (!limit(g, p.token, 1, 6)) return; const s = sideOf(r, g, p), v = Math.max(0, Math.min(1, +lv || 0)) * 4;
-    g.en[s] += v; g.ind.set(p.token, (g.ind.get(p.token) || 0) + v); r.dirtyLive = true; if (!g.lastP || now() - g.lastP > 600) { g.lastP = now(); markMe(r, p); } });
-  sock.on('cube', mv => { if (!ok()) return; const [r, p] = me(); const g = r?.game; if (!p || g?.id !== 'cube' || g.phase !== 'go' || g.done.has(p.token) || !Array.isArray(mv) || mv.length > 300) return;
-    let b = g.cubeS; for (const m of mv) b = cubeMove(b, String(m)); if (b.join('') === g.cubeT.join('')) puzSolved(r, p); });
-  sock.on('match', st => { if (!ok()) return; const [r, p] = me(); const g = r?.game; if (!p || g?.id !== 'match' || g.phase !== 'go' || g.done.has(p.token)) return;
-    st = String(st); const right = g.puz.kind === 'eq' ? oneMove(g.puz.st, st) && eqTrue(eqRead(st)) : st.length === 24 && moveCount(g.puz.st, st) === g.puz.n && sqCount(st) === g.puz.k; g.tries.set(p.token, (g.tries.get(p.token) || 0) + 1);
-    sock.emit('matchr', { ok: right }); if (right) puzSolved(r, p); else markMe(r, p); });
-  sock.on('react', m => { if (!ok()) return; const [r, p] = me(); const g = r?.game; if (!p || g?.id !== 'react') return;
-    if (g.phase === 'wait') { g.fouls.add(p.token); markMe(r, p); return; }
-    if (g.phase !== 'go' || g.res.has(p.token) || g.fouls.has(p.token)) return;
-    const ms = Math.round(+m?.ms); if (!(ms >= 80 && ms <= 3000)) return; // 80ms 미만은 사람이 낼 수 없는 기록
-    g.res.set(p.token, ms); markMe(r, p); if (g.res.size + g.fouls.size >= connected(r).length) setTimer(r, 600, () => reactEnd(r)); });
+  for (const k in ACT) sock.on(k, v => { if (!ok()) return; const [r, p] = me(); if (p) ACT[k](r, p, v, (e, d) => sock.emit(e, d)); });
 
   sock.on('disconnect', () => {
     const r = room(); if (!r) return;
@@ -688,7 +745,7 @@ function save() {
   saveT = null;
   try {
     fs.mkdirSync(DATA, { recursive: true });
-    const data = [...rooms.values()].map(r => ({ title: r.title, pin: r.pin, hostToken: r.hostToken, created: r.created, last: r.last, locked: r.locked, teamMode: r.teamMode, teamCount: r.teamCount, teamNames: r.teamNames, packs: r.packs, winners: [...r.winners], players: [...r.players.values()].map(p => ({ token: p.token, id: p.id, name: p.name, team: p.team, score: p.score, joined: p.joined })) }));
+    const data = [...rooms.values()].map(r => ({ title: r.title, pin: r.pin, hostToken: r.hostToken, created: r.created, last: r.last, locked: r.locked, teamMode: r.teamMode, teamCount: r.teamCount, teamNames: r.teamNames, packs: r.packs, winners: [...r.winners], players: [...r.players.values()].filter(p => !p.bot).map(p => ({ token: p.token, id: p.id, name: p.name, team: p.team, score: p.score, joined: p.joined })) }));
     fs.writeFileSync(path.join(DATA, 'rooms.tmp'), JSON.stringify(data)); fs.renameSync(path.join(DATA, 'rooms.tmp'), path.join(DATA, 'rooms.json'));
   } catch (e) { console.error('save failed', e.message); }
 }
@@ -699,7 +756,7 @@ function load() {
     console.log('restored rooms:', rooms.size);
   } catch (e) { /* first boot */ }
 }
-setInterval(() => { for (const [pin, r] of rooms) if (now() - r.last > ROOM_TTL && !connected(r).length) rooms.delete(pin); }, 600e3);
+setInterval(() => { for (const [pin, r] of rooms) if (now() - r.last > ROOM_TTL && !connected(r).some(p => !p.bot)) rooms.delete(pin); }, 600e3);
 for (const s of ['SIGTERM', 'SIGINT']) process.on(s, () => { save(); process.exit(0); });
 
 load();

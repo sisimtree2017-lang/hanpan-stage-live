@@ -101,7 +101,7 @@ sock.on('connect', () => {
 sock.on('disconnect', () => toast('서버 연결이 끊겼어요. 자동으로 다시 연결합니다…'));
 sock.on('h', s => { if (starting) return;
   offset = s.now - Date.now();
-  if (s.players) { const before = players.filter(p => p.on).length; players = s.players; if (players.filter(p => p.on).length > before && S && !S.game) SFX.join(); }
+  if (s.players) { const before = players.filter(p => p.on).length; players = s.players; const nb = players.filter(p => p.n.startsWith('🤖봇')).length; $('#bBotX').hidden = !nb; $('#bBotX').textContent = `🤖 봇 ${nb}명 모두 내보내기`; if (players.filter(p => p.on).length > before && S && !S.game) SFX.join(); }
   if (s.packs) packs = s.packs;
   const prev = S; S = s; onChange(prev, s); liveFx(prev, s); AUD.bgm(view === 'award' ? 'lobby' : musicFor(s)); render();
 });
@@ -149,6 +149,15 @@ function startScreen() {
 }
 const joinURL = () => `${location.origin}/?pin=${S.pin}`;
 const mini = () => `<div class="mini" data-qr title="클릭하면 크게 보기"><img src="/qr.svg?pin=${S.pin}" alt="참여 QR"></div>`;
+const RUNNERS = ['🏃', '🏃‍♀️', '🐇', '🐎', '🦖', '🐕', '🐆', '🦊', '🐧', '🦄', '🐢', '🦘'];
+const hashN = t => [...String(t)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
+// 큰 화면 애니메이션(달리기 캐릭터 들썩임, 하늘 박 흔들림)
+function anim() {
+  const t = Date.now() + offset;
+  const bt = document.querySelector('.baktrack'); if (bt) bt.firstElementChild.style.left = (50 + Math.sin(2 * Math.PI * (t - +bt.dataset.t0) / 2600) * 36) + '%';
+  document.querySelectorAll('.runner:not(.fin) .rc').forEach(e => { const k = t / 90 + +e.dataset.i * 1.7; e.style.transform = `scaleX(-1) translateY(${-Math.abs(Math.sin(k)) * 14}px) rotate(${Math.sin(k) * 8}deg)`; });
+}
+setInterval(anim, 30);
 function render() {
   if (!S) return;
   for (const id of ['#bQR', '#bBoard', '#bAward']) $(id).hidden = false;
@@ -158,7 +167,7 @@ function render() {
   else if (view === 'award') h = awardView();
   else if (!S.game) h = lobby();
   else h = stage(S.game);
-  if (h !== lastHTML) { app.innerHTML = h; lastHTML = h; if (S.game?.id === 'draw' && S.game.phase === 'spin') slotBind(); }
+  if (h !== lastHTML) { app.innerHTML = h; lastHTML = h; anim(); if (S.game?.id === 'draw' && S.game.phase === 'spin') slotBind(); }
 }
 function crowd() {
   const on = players.filter(p => p.on);
@@ -174,7 +183,7 @@ function lobby() {
   <div class="keys"><span><kbd>Space</kbd>/<kbd>→</kbd> 다음 단계</span><span><kbd>B</kbd> 점수판</span><span><kbd>F</kbd> 전체화면</span><span><kbd>Esc</kbd> 게임 종료</span></div>`;
 }
 function rankList(arr, fmt = x => x.s + '점') {
-  return `<div class="list">${(arr || []).map((x, i) => `<div class="li" style="--c:${TC(x.team)}"><span class="r">${i + 1}</span>${S.teamMode && x.team != null ? '<span class="dot"></span>' : ''}<span>${esc(x.n)}</span><span class="s">${esc(fmt(x))}</span></div>`).join('') || '<p class="mute">기록이 없어요</p>'}</div>`;
+  return `<div class="list${(arr || []).length > 5 ? ' two' : ''}">${(arr || []).map((x, i) => `<div class="li" style="--c:${TC(x.team)}"><span class="r">${i + 1}</span>${S.teamMode && x.team != null ? '<span class="dot"></span>' : ''}<span>${esc(x.n)}</span><span class="s">${esc(fmt(x))}</span></div>`).join('') || '<p class="mute">기록이 없어요</p>'}</div>`;
 }
 function primary(g) {
   const p = g.phase, last = g.i + 1 >= g.n;
@@ -228,9 +237,9 @@ function stage(g) {
         body = `<div class="sides">${g.sideNames.map((n, i) => { const c = rs.cnt[i] || { R: 0, P: 0, S: 0 }, h = rs.hand[i]; return `<div class="sd" style="--c:${TC(g.sideC[i])}"><h3>${esc(n)}</h3><div class="hand">${h ? HANDS[h] : '–'}</div><b>${h ? HN[h] : '안 냄'}</b><small>바위 ${c.R} · 가위 ${c.S} · 보 ${c.P}</small><span class="pill">이번 ${rs.beat[i] || 0}승 · 누적 ${g.wins[i]}승</span></div>`; }).join('')}</div>`; }
       break; }
     case 'bak': {
-      if (g.phase === 'intro') body = `<div class="q">하늘 박 터뜨리기</div><p class="mute" style="font-size:22px">${sideNote()} 휴대폰의 오재미를 위로 휙 던지세요. 너무 약하면 못 닿고, 너무 세면 넘어갑니다. 명중할 때마다 팀 게이지가 차고, 100%가 되면 박이 터져요!</p>`;
+      if (g.phase === 'intro') body = `<div class="q">하늘 박 터뜨리기</div><p class="mute" style="font-size:22px">${sideNote()} 박이 좌우로 흔들려요. 박이 있는 쪽으로 오재미를 휙 던지세요. 방향이 어긋나거나 너무 약하거나 세면 빗나갑니다. 명중할 때마다 팀 게이지가 차고, 100%가 되면 박이 터져요!</p>`;
       else if (g.phase === 'count') body = countView(g) + sidePills(g);
-      else body = `<div class="sides">${g.sideNames.map((n, i) => { const pc = g.pct?.[i] || 0; return `<div class="sd" style="--c:${TC(g.sideC[i])}"><div class="bak ${pc >= 100 ? 'open' : ''}"><i></i><i></i>${pc >= 100 ? '<span>축 승리!</span>' : ''}</div><div class="vg"><i style="height:${pc}%"></i><b>${pc}%</b></div><h3>${esc(n)}</h3><small>${g.sideN[i]}명 · 명중 ${g.hits?.[i] || 0}</small></div>`; }).join('')}</div>${winLine(g)}`;
+      else body = (g.phase === 'go' ? `<div class="baktrack" data-t0="${g.t0 || 0}"><span>🎊</span></div>` : '') + `<div class="sides">${g.sideNames.map((n, i) => { const pc = g.pct?.[i] || 0; return `<div class="sd" style="--c:${TC(g.sideC[i])}"><div class="bak ${pc >= 100 ? 'open' : ''}"><i></i><i></i>${pc >= 100 ? '<span>축 승리!</span>' : ''}</div><div class="vg"><i style="height:${pc}%"></i><b>${pc}%</b></div><h3>${esc(n)}</h3><small>${g.sideN[i]}명 · 명중 ${g.hits?.[i] || 0}</small></div>`; }).join('')}</div>${winLine(g)}`;
       break; }
     case 'flip': {
       if (g.phase === 'intro') body = `<div class="q">컬러 판 뒤집기 배틀</div><p class="mute" style="font-size:22px">${sideNote()} 휴대폰에 이 판이 그대로 나옵니다. 다른 팀 색 칸을 눌러 우리 팀 색으로 뒤집으세요. 끝났을 때 칸이 가장 많은 팀 승리!</p>`;
@@ -269,9 +278,9 @@ function stage(g) {
       if (g.phase === 'intro') body = `<div class="q">100m 달리기</div><p class="mute" style="font-size:22px">휴대폰의 왼발, 오른발 버튼을 번갈아 빠르게 누르세요. 같은 발만 누르면 앞으로 안 갑니다. 먼저 100m 결승선을 통과한 순서대로 메달!</p>`;
       else if (g.phase === 'count') body = countView(g);
       else {
-        const lanes = S.teamMode && g.tp ? g.tp.map(t => ({ n: S.teamNames[t.i] + ' 팀 평균', v: t.v, team: t.i })) : [];
-        const all = lanes.concat(g.top || []);
-        body = `<div class="lanes">${all.map(x => { const pc = Math.min(100, x.v / g.goal * 100); return `<div class="lane" style="--c:${TC(x.team)}"><div class="bar2" style="width:${pc}%"></div><span class="nm">${esc(x.n)} · ${Math.round(pc)}m</span></div>`; }).join('')}</div>
+        const lanes = S.teamMode && g.tp ? g.tp.map(t => ({ n: S.teamNames[t.i] + ' 팀', v: t.v, team: t.i, tm: 1 })) : [];
+        const all = lanes.concat((g.top || []).slice().sort((a, b) => a.n < b.n ? -1 : 1));
+        body = `<div class="track">${all.map((x, i) => { const pc = Math.min(100, x.v / g.goal * 100), done = pc >= 100; return `<div class="tl" style="--c:${TC(x.team)}"><span class="ln">${i + 1}</span><div class="runner${done ? ' fin' : ''}" style="left:${(pc * 0.78).toFixed(1)}%"><span class="rc" data-i="${i}">${x.tm ? '🚩' : RUNNERS[hashN(x.n) % RUNNERS.length]}</span><b>${esc(x.n)}</b></div>${done ? '' : `<span class="m">${Math.round(pc)}m</span>`}</div>`; }).join('')}<div class="finish"></div></div>
         <div class="row" style="justify-content:center">${(g.finish || []).map((n, i) => `<span class="pill" style="background:${i < 3 ? 'var(--sun);color:#111' : ''}">${i + 1}등 ${esc(n)}</span>`).join('')}</div>
         ${g.phase === 'rev' && g.winTeam != null && S.teamMode ? `<div class="q">${esc(S.teamNames[g.winTeam])} 팀 승리!</div>` : ''}`;
       } break; }
@@ -286,10 +295,10 @@ function stage(g) {
       break; }
     case 'throw': {
       info = g.round ? `${g.round} / ${g.rounds} 라운드` : '';
-      if (g.phase === 'intro') body = `<div class="q">눈덩이 던지기</div><p class="mute" style="font-size:22px">휴대폰의 눈덩이를 위로 휙 쓸어 올리세요. 세게 쓸수록 멀리, 비스듬히 쓸면 옆으로 날아갑니다. 바람도 계산하세요! 라운드마다 한 번, 3라운드.</p>`;
+      if (g.phase === 'intro') body = `<div class="q">눈덩이 던지기</div><p class="mute" style="font-size:22px">휴대폰의 눈덩이를 위로 휙 쓸어 올리세요. 빠르게 쓸수록 멀리 날아가요. 라운드마다 과녁 거리와 바람이 바뀌니 이 화면을 잘 보세요! 라운드마다 한 번, 3라운드.</p>`;
       else { const w = g.wind || 0;
-        body = `<div class="row" style="justify-content:center"><span class="pill" style="font-size:20px">바람 ${w === 0 ? '없음' : (w > 0 ? '→ 오른쪽 ' : '← 왼쪽 ') + Math.abs(w * 10).toFixed(0)}</span><span class="pill" style="font-size:20px">${g.thrown}명 던짐</span></div>
-        <svg class="field" viewBox="-100 -12 200 120" preserveAspectRatio="xMidYMid meet"><g transform="translate(0,105) scale(1,-1)"><line x1="-100" y1="0" x2="100" y2="0" stroke="#24104f" stroke-width=".6" stroke-dasharray="2 2"/>${[22, 16, 10, 4.5].map((r, i) => `<circle cx="0" cy="70" r="${r}" fill="${['#ffffff', '#c4574a', '#ffffff', '#c4574a'][i]}" stroke="#24104f" stroke-width=".4"/>`).join('')}<circle cx="0" cy="70" r="1.8" fill="#d9b77e"/>
+        body = `<div class="row" style="justify-content:center"><span class="pill" style="font-size:20px">바람 ${w === 0 ? '없음' : (w > 0 ? '→ 오른쪽 ' : '← 왼쪽 ') + Math.abs(w * 10).toFixed(0)}</span><span class="pill" style="font-size:20px;background:var(--sun);color:#24104f">과녁 ${g.far || 70}m</span><span class="pill" style="font-size:20px">${g.thrown}명 던짐</span></div>
+        <svg class="field" viewBox="-100 -12 200 120" preserveAspectRatio="xMidYMid meet"><g transform="translate(0,105) scale(1,-1)"><line x1="-100" y1="0" x2="100" y2="0" stroke="#24104f" stroke-width=".6" stroke-dasharray="2 2"/>${[22, 16, 10, 4.5].map((r, i) => `<circle cx="0" cy="${g.far || 70}" r="${r}" fill="${['#ffffff', '#c4574a', '#ffffff', '#c4574a'][i]}" stroke="#24104f" stroke-width=".4"/>`).join('')}<circle cx="0" cy="${g.far || 70}" r="1.8" fill="#d9b77e"/>
         ${(g.throws || []).map(t => `<g class="ball"><circle cx="${t.x}" cy="${Math.min(112, t.y)}" r="2.6" fill="#fff" stroke="${S.teamMode ? ['#c4574a', '#e0a800', '#1fae84', '#e04fb4', '#1f8fd6', '#8a5cff', '#e07a1f', '#8aa31a'][t.team % 8] : '#24104f'}" stroke-width=".8"/></g>`).join('')}</g>
         ${(g.throws || []).slice(-8).map(t => `<text x="${t.x + 3}" y="${105 - Math.min(112, t.y) + 1}">${esc(t.n)} ${t.s}</text>`).join('')}</svg>
         ${g.phase !== 'go' ? `<div class="row" style="justify-content:center">${(g.top || []).map((x, i) => `<span class="pill">${i + 1}. ${esc(x.n)} ${x.s}점</span>`).join('')}</div>` : ''}`; }
@@ -409,6 +418,8 @@ addEventListener('keydown', e => {
 });
 function full() { try { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen(); } catch (e) {} }
 $('#bFull').onclick = full;
+$('#bBot').onclick = () => { send('bots', { n: 5 }); toast('테스트 봇 5명이 들어왔어요. 게임을 시작하면 봇이 같이 플레이해요'); };
+$('#bBotX').onclick = () => { send('bots', { n: 0 }); toast('테스트 봇을 모두 내보냈어요'); };
 $('#bNew').onclick = () => { if (!confirm('새 방을 만들까요?\n지금 방은 \'이어서 하기\'로 다시 열 수 있어요.')) return; S = null; view = 'main'; startScreen(); };
 $('#bMenu').onclick = e => { e.stopPropagation(); $('#menu').hidden = !$('#menu').hidden; };
 document.addEventListener('click', e => { if (!e.target.closest('#bMenu')) $('#menu').hidden = true; });
@@ -437,3 +448,4 @@ const ai = mode => { if (!S?.ai) return stat('서버에 ANTHROPIC_API_KEY가 설
 $('#pAI').onclick = () => ai('replace'); $('#pAIadd').onclick = () => ai('add');
 
 })();
+
