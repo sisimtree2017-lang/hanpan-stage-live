@@ -2,7 +2,7 @@
 # 위드아크 스마트 팀빌딩 LIVE: 리눅스 서버(NHN Cloud 등)에 한 번에 설치·업데이트
 #   주소 없이(IP:포트):  curl -fsSL https://raw.githubusercontent.com/sisimtree2017-lang/hanpan-stage-live/main/deploy/nhn-install.sh | sudo bash
 #   도메인 연결:          curl -fsSL .../nhn-install.sh | sudo DOMAIN=game.example.com bash
-#   도메인 + https:       curl -fsSL .../nhn-install.sh | sudo DOMAIN=game.example.com EMAIL=me@example.com bash
+#   도메인이 없으면 IP로: sudo DOMAIN=133-186-132-183.sslip.io bash  (https 자동, 시험용은 HTTPS=0)
 # 다시 실행하면 최신 버전으로 업데이트돼요. 방·점수는 그대로 남아요.
 set -euo pipefail
 REPO=${REPO:-https://github.com/sisimtree2017-lang/hanpan-stage-live.git}
@@ -103,9 +103,10 @@ NG
   nginx -t -q 2>/dev/null || { echo "nginx 설정 오류:"; nginx -t; exit 1; }
   { systemctl enable -q nginx 2>/dev/null || true; systemctl reload nginx 2>/dev/null || systemctl restart nginx 2>/dev/null || nginx -s reload 2>/dev/null || nginx; }
   URL="http://$DOMAIN"
-  if [ -n "$EMAIL" ]; then
+  if [ "${HTTPS:-1}" != 0 ]; then # 도메인이 있으면 무료 https 인증서(Let's Encrypt)도 자동으로
     command -v certbot >/dev/null || pkg certbot python3-certbot-nginx || true
-    certbot --nginx -n --agree-tos -m "$EMAIL" -d "$DOMAIN" --redirect && URL="https://$DOMAIN" || echo "https 인증서는 못 받았어요(도메인이 이 서버를 가리키는지 확인). http로는 쓸 수 있어요."
+    if [ -n "$EMAIL" ]; then CM=(-m "$EMAIL"); else CM=(--register-unsafely-without-email); fi
+    certbot --nginx -n --agree-tos "${CM[@]}" -d "$DOMAIN" --redirect && URL="https://$DOMAIN" || echo "https 인증서는 못 받았어요(도메인이 이 서버를 가리키는지 확인). http로는 쓸 수 있어요."
   fi
 else
   IP=$(curl -fs --max-time 5 https://api.ipify.org || hostname -I | awk '{print $1}')
