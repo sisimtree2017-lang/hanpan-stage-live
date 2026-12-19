@@ -168,6 +168,7 @@ function anim() {
   document.querySelectorAll('.runner:not(.fin) .rc').forEach(e => { const k = t / 90 + +e.dataset.i * 1.7; e.style.transform = `scaleX(-1) translateY(${-Math.abs(Math.sin(k)) * 14}px) rotate(${Math.sin(k) * 8}deg)`; });
 }
 setInterval(anim, 30);
+let lastView = '';
 function render() {
   if (!S) return;
   for (const id of ['#bQR', '#bBoard', '#bAward']) $(id).hidden = false;
@@ -177,6 +178,7 @@ function render() {
   else if (view === 'award') h = awardView();
   else if (!S.game) h = lobby();
   else h = stage(S.game);
+  const vk = view + (S.game ? S.game.id : ''); if (vk !== lastView) { lastView = vk; scrollTo(0, 0); } // 목록 ↔ 게임 넘어갈 때 맨 위로(휴대폰)
   if (h !== lastHTML) { morph(app, h); lastHTML = h; anim(); if (S.game?.id === 'draw' && S.game.phase === 'spin') slotBind(); }
 }
 /* 화면을 통째로 갈아엎지 않고 바뀐 부분만 고침 → 막대·깃발·게이지가 끊기지 않고 부드럽게 움직임.
@@ -201,7 +203,7 @@ function crowd() {
 }
 function lobby() {
   return `<div class="lobby"><button class="join" data-qr title="클릭하면 크게 보기"><img src="/qr.svg?pin=${S.pin}" alt="참여용 QR 코드"><span class="zoom">⤢ 크게 보기</span></button>
-  <div>${S.title ? `<div class="rtitle">${esc(S.title)}</div>` : ''}<div class="row" style="align-items:baseline;gap:16px"><div class="big-count">${S.on}명</div><h2 style="font-size:clamp(28px,3vw,44px)">입장 완료!</h2></div>${crowd()}</div></div>
+  <div>${S.title ? `<div class="rtitle">${esc(S.title)}</div>` : ''}<div class="row" style="align-items:baseline;gap:16px"><div class="big-count">${S.on}명</div><h2 style="font-size:clamp(28px,3vw,44px)">입장 완료!</h2></div>${crowd()}<a class="selfjoin" href="/?pin=${S.pin}" target="_blank" rel="noopener">📱 이 기기에서 참가자로도 들어가 보기 (새 탭)</a></div></div>
   <div class="sect"><h2>게임 고르기</h2><span class="note">휴대폰이 컨트롤러가 됩니다. Space 또는 → 키로 다음 단계 진행.</span></div>
   ${CATS.map((c, ci) => { const gs = GAMES.filter(g => c.k.includes(g.k)); return `<div class="cat"><div class="cath" style="--c:var(--t${c.t})"><span class="ci">${c.i}</span><h3>${c.n}</h3><span class="cd">${c.d}</span><span class="cn">${gs.length}종목</span></div><div class="games">${gs.map(g => { const no = GAMES.indexOf(g) + 1; return `<button class="card" data-start="${g.id}" style="--c:var(--t${c.t})"><span class="k">${String(no).padStart(2, '0')}</span><h3>${g.n}</h3><p>${g.d}</p><span class="go">시작 →</span></button>`; }).join('')}</div></div>`; }).join('')}
   <div class="keys"><span><kbd>Space</kbd>/<kbd>→</kbd> 다음 단계</span><span><kbd>B</kbd> 점수판</span><span><kbd>F</kbd> 전체화면</span><span><kbd>Esc</kbd> 게임 종료</span></div>`;

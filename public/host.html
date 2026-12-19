@@ -252,6 +252,26 @@ label{display:grid;gap:6px;font-weight:700;font-size:14px}
 .doors i.open{background:color-mix(in srgb,var(--c) 70%,#fff);filter:none;opacity:1}.doors i.now{opacity:1;filter:none;box-shadow:0 0 0 3px var(--c);animation:doorp 1.4s ease-in-out infinite}
 @keyframes doorp{50%{transform:translateY(-4px)}}
 .escrow .st{font-size:22px;font-weight:700;display:flex;flex-direction:column;gap:2px}.escrow .st b{color:var(--sun)}.escrow .st small{font-size:15px;color:var(--mute);font-weight:500}
+
+/* 휴대폰으로 진행할 때: 위쪽 줄을 한 줄로 줄이고, 큰 화면용 배치를 세로로 */
+@media (max-width:640px){
+header{padding:8px 8px;gap:5px;flex-wrap:wrap}
+header .logo small,header .logo em{display:none}header .logo b{width:32px;height:32px;font-size:18px}
+header .logo span{display:none}
+header button,header .pill{min-height:36px;padding:0 8px;font-size:13px;white-space:nowrap;flex:none}.menu{right:0;left:auto}
+header .pinbox{flex:none;font-size:12px}header .pinbox big{font-size:18px}
+main{padding:12px 10px}
+.bar{gap:8px;margin-bottom:8px}.bar h2{font-size:20px}.bar .ghost{min-height:36px;padding:0 10px;font-size:13px}.timer{width:60px;height:60px}.timer span{font-size:22px}.timer.long span{font-size:15px}
+.screen{min-height:auto;padding:16px 12px;gap:12px;border-radius:16px}
+.ctrl{position:sticky;bottom:0;padding:10px 0 calc(10px + env(safe-area-inset-bottom));margin-top:8px;background:linear-gradient(transparent,#24107a 30%);z-index:6}
+.ctrl .pri.go{flex:1;min-height:56px;font-size:20px}.ctrl .ghost{min-height:48px;font-size:15px}
+.escrow{grid-template-columns:1fr;gap:8px;padding:10px 12px;text-align:left}.escrow .tn{flex-direction:row;align-items:baseline;gap:8px;font-size:22px}.doors{gap:6px}.doors i{height:44px;font-size:20px;border-radius:9px}.escrow .st{font-size:17px}
+.roomline{font-size:14px;gap:4px}.roomline span{padding:5px 9px;gap:5px}.roomline b{width:22px;height:22px;font-size:13px}
+.bakrow{flex-wrap:nowrap;gap:10px}.bakrow>*{flex:1;min-width:0}
+.rule2{font-size:16px}
+}
+.selfjoin{display:inline-flex;margin-top:14px;padding:10px 16px;border-radius:99px;border:1px solid var(--line);color:var(--ink);text-decoration:none;font-weight:700;font-size:16px}.selfjoin:hover{background:rgba(255,255,255,.06)}
+@media (max-width:640px){.lobby .join img{width:min(62vw,260px)}.lobby{gap:16px}}
 </style>
 </head>
 <body>
