@@ -45,7 +45,7 @@ sock.on('p', s => {
   $('#top').hidden = false; $('#tname').textContent = s.name; $('#tscore').textContent = s.score.toLocaleString() + '점'; $('#trank').textContent = s.score > 0 ? `${s.rank}위 / ${s.total}명` : `${s.on}명 참가 중`;
   $('#tdot').style.setProperty('--c', s.team ? TC(s.team.i) : 'var(--sun)'); $('#tdot').hidden = !s.team;
   const g = s.game;
-  const my = g ? JSON.stringify([g.my, g.myVote, g.thrown, LIVE_IDS.includes(g.id) ? 0 : g.mine, g.foul, g.won, g.alive, g.place, g.side, g.hand]) : '';
+  const my = g ? JSON.stringify([g.my, g.myVote, g.thrown, LIVE_IDS.includes(g.id) ? 0 : g.mine, g.foul, g.won, g.alive, g.place, g.side, g.hand, g.speaker, g.guessed]) : '';
   const k = g ? [g.id, g.phase, g.i, g.round, my].join('|') : 'lobby' + (s.team ? s.team.i : '');
   if (k !== key) { key = k; render(prev); } else live();
 });
@@ -55,10 +55,9 @@ const head = (t, sub) => `<div class="card center" style="gap:4px;padding:14px">
 const timerPill = () => `<span class="pill" id="left">${left()}초</span>`;
 const waitCard = (t, sub) => `<div class="res wait"><div class="em">📺</div><div class="w">${t}</div>${sub ? `<p>${sub}</p>` : ''}<div class="tag">큰 화면을 함께 봐 주세요</div></div>`;
 
-const LIVE_IDS = ['bak', 'flip', 'shout'];
+const LIVE_IDS = ['bak', 'flip'];
 function render() {
   const g = P.game; stopLoops();
-  if (mic && !(g && g.id === 'shout' && ['intro', 'count', 'go'].includes(g.phase))) micOff();
   if (g && (!curG || curG.id !== g.id)) curG = { id: g.id, n: g.name, s0: P.score };
   if (!g && curG) { const d = P.score - curG.s0; lastRes = { n: curG.n, g: d > 0 ? d : 0 }; curG = null; }
   if (!g) {
@@ -73,12 +72,13 @@ function render() {
     app.innerHTML = `<div class="card center" style="flex:1"><div class="note">${esc(g.name)} 종료</div><div class="big">${g.gain ? '+' + g.gain.toLocaleString() : '0'}<span style="font-size:.4em">점</span></div>${extra}<p class="mid">${P.score > 0 ? `전체 ${P.rank}위 · 누적 ${P.score.toLocaleString()}점` : '다음 게임에서 역전해요!'}</p></div>`; return;
   }
   (R[g.id] || (() => { app.innerHTML = waitCard('큰 화면을 봐 주세요'); }))(g);
+  app.classList.remove('in'); void app.offsetWidth; app.classList.add('in');
 }
 function live() { // 다시 그리지 않고 바뀌는 값만 갱신
   const g = P.game; if (!g) { const o = $('#onc'); if (o) o.textContent = P.on; return; }
   if (g.id === 'run') { const e = $('#rp'), m = $('#rm'), v = Math.max(g.prog, runLocal); if (e) e.style.width = Math.min(100, v / g.goal * 100) + '%'; if (m) m.textContent = Math.min(100, Math.round(v / g.goal * 100)); }
   if (g.id === 'tug') tugLive(g);
-  if (g.id === 'bak') { const b = $('#bp'), t = $('#bpt'), m = $('#bm'); if (b) b.style.width = g.pct + '%'; if (t) t.textContent = g.pct + '%'; if (m) m.textContent = g.mine; }
+  if (g.id === 'bak') { const b = $('#bp'), t = $('#bpt'), m = $('#bm'), k = $('#bk'); if (k) k.style.setProperty('--f', g.pct + '%'); if (b) b.style.width = g.pct + '%'; if (t) t.textContent = g.pct + '%'; if (m) m.textContent = g.mine; }
   if (g.id === 'flip' && g.board) { const tiles = app.querySelectorAll('.ft'); [...g.board].forEach((v, i) => { const e = tiles[i]; if (e && !(e.dataset.t > Date.now() - 400)) e.style.background = TC(g.sideC[+v]); }); const m = $('#fm'); if (m) m.textContent = g.mine; }
 }
 
@@ -88,69 +88,85 @@ const noResp = (sub = '다음 문제에서 만나요') => `<div class="res none"
 const result = (ok, pts, okText, noText, ans, sub) => `<div class="res ${ok ? 'good' : 'bad'}"><div class="em">${ok ? '🎉' : '😵'}</div><div class="w">${ok ? okText : noText}</div>${pts ? `<div class="pts">+${pts}점</div>` : ''}${ans ? `<div class="ans">${ans}</div>` : ''}<p>${sub ?? (rankLine() || '다음 문제를 기다려 주세요')}</p></div>`;
 const look = t => `<div class="look">👀 ${t || '문제는 큰 화면에서 확인하세요'}</div>`;
 const QC = ['var(--t0)', 'var(--t1)', 'var(--t2)', 'var(--t4)'];
-R.quiz = g => {
+const gbar = (g, pill) => `<div class="gbar"><span class="gname">${esc(g.name)}</span>${pill ?? `<span class="pill">${g.i + 1} / ${g.n}</span>`}${timerPill()}</div>`;
+const expl = e => e ? `<div class="expl">💡 ${esc(e)}</div>` : '';
+// 스피드 암산 배틀: 4지선다
+R.math = g => {
   if (g.phase === 'q') {
-    if (g.my) { app.innerHTML = `<div class="gbar"><span class="gname">${esc(g.name)}</span><span class="pill">${g.i + 1} / ${g.n}</span>${timerPill()}</div><div class="res pick" style="--c:${QC[g.my.v - 1]}"><div class="em">${g.my.v}</div><div class="w">${esc(g.c[g.my.v - 1])}</div><p>제출 완료! 정답은 큰 화면에서 공개돼요</p></div>`; return; }
-    app.innerHTML = `<div class="gbar"><span class="gname">${esc(g.name)}</span><span class="pill">${g.i + 1} / ${g.n}</span>${timerPill()}</div>${look()}
+    if (g.my) { app.innerHTML = `${gbar(g)}<div class="res pick" style="--c:${QC[g.my.v - 1]}"><div class="em">${g.my.v}</div><div class="w">${esc(g.c[g.my.v - 1])}</div><p>제출 완료! 정답은 큰 화면에서 공개돼요</p></div>`; return; }
+    app.innerHTML = `${gbar(g)}<div class="card center"><div class="big" style="font-size:clamp(34px,11vw,56px)">${esc(g.q)}</div></div>
     <div class="alist">${g.c.map((c, k) => `<button class="pad" data-v="${k + 1}" style="--c:${QC[k]}"><i>${k + 1}</i>${esc(c)}</button>`).join('')}</div>`;
     app.querySelectorAll('[data-v]').forEach(b => b.onclick = () => { buzz(20); sock.emit('ans', +b.dataset.v); b.classList.add('sel'); });
-    app.querySelector('.alist').classList.toggle('long', g.c.some(c => c.length > 8));
   } else { const ok = g.my && g.my.v === g.a, ans = `정답 ${g.a}번 · ${esc(g.c[g.a - 1])}`; app.innerHTML = g.my ? result(ok, g.my?.pts, '정답!', '땡!', ans) : `<div class="res none"><div class="em">⏰</div><div class="w">시간 초과</div><div class="ans">${ans}</div><p>다음 문제에서 만나요</p></div>`; if (g.my) buzzOnce('q' + g.i, ok ? OK_B : NO_B); }
 };
 R.ox = g => {
   if (!g.alive && g.phase === 'q') { app.innerHTML = `<div class="res bad"><div class="em">😢</div><div class="w">탈락</div><p>큰 화면에서 생존자를 응원해 주세요!</p></div>`; return; }
   if (g.phase === 'q') {
-    app.innerHTML = `<div class="gbar"><span class="gname">${esc(g.name)}</span><span class="pill">${g.i + 1} / ${g.n}</span>${timerPill()}</div>${look()}
-    <div class="ox2"><button data-v="O" class="${g.my?.v === 'O' ? 'sel' : ''}" style="background:var(--mint);${g.my?.v === 'O' ? 'box-shadow:0 0 0 3px #f3eee4' : ''}">O</button><button data-v="X" style="background:var(--hot);${g.my?.v === 'X' ? 'box-shadow:0 0 0 3px #f3eee4' : ''}">X</button></div><p class="note" style="text-align:center">마감 전까지 바꿀 수 있어요</p>`;
+    app.innerHTML = `${gbar(g)}<div class="card qcard"><div class="qtext">${esc(g.q)}</div></div>
+    <div class="ox2"><button data-v="O" class="${g.my?.v === 'O' ? 'sel' : ''}" style="background:var(--mint)">O</button><button data-v="X" class="${g.my?.v === 'X' ? 'sel' : ''}" style="background:var(--hot)">X</button></div><p class="note" style="text-align:center;margin:0">마감 전까지 바꿀 수 있어요</p>`;
     app.querySelectorAll('[data-v]').forEach(b => b.onclick = () => { buzz(20); sock.emit('ans', b.dataset.v); });
-  } else { const ok = g.my && g.my.v === g.a; app.innerHTML = g.alive ? result(true, g.my?.pts, '생존!', '', `정답 ${g.a}`) : (g.my ? result(false, 0, '', '탈락!', `정답 ${g.a}`, '큰 화면에서 생존자를 응원해 주세요') : noResp('응답이 없어 탈락했어요'));  buzzOnce('ox' + g.i, g.alive ? OK_B : NO_B); }
+  } else { app.innerHTML = (g.alive ? result(true, g.my?.pts, '생존!', '', `정답 ${g.a}`, '') : g.my ? result(false, 0, '', '탈락!', `정답 ${g.a}`, '') : noResp('응답이 없어 탈락했어요')) + expl(g.e); buzzOnce('ox' + g.i, g.alive ? OK_B : NO_B); }
 };
 R.bal = g => {
   const tot = g.dist ? (g.dist.A + g.dist.B) || 1 : 0, pct = k => g.dist ? `<span class="pct">${Math.round(g.dist[k] / tot * 100)}%</span>` : '';
-  app.innerHTML = `<div class="gbar"><span class="gname">${esc(g.name)}</span><span class="pill">${g.i + 1} / ${g.n}</span>${g.phase === 'q' ? timerPill() : ''}</div>
-  <div class="ox2"><button data-v="A" class="pad" style="background-color:#ff4f7b;color:#fff;font-size:24px;${g.my?.v === 'A' ? 'box-shadow:0 0 0 5px #fff' : ''}" ${g.phase !== 'q' ? 'disabled' : ''}>${esc(g.A)}${pct('A')}</button><button data-v="B" class="pad" style="background-color:#2f8cff;color:#fff;font-size:24px;${g.my?.v === 'B' ? 'box-shadow:0 0 0 5px #fff' : ''}" ${g.phase !== 'q' ? 'disabled' : ''}>${esc(g.B)}${pct('B')}</button></div>
-  <p class="note" style="text-align:center">${g.phase === 'q' ? '마감 전까지 바꿀 수 있어요' : g.my ? `+${g.my.pts || 0}점` : '투표하지 않았어요'}</p>`;
+  app.innerHTML = `${gbar(g)}
+  <div class="ox2 ab"><button data-v="A" class="pad${g.my?.v === 'A' ? ' sel' : ''}" style="background-color:#ff4f7b" ${g.phase !== 'q' ? 'disabled' : ''}>${esc(g.A)}${pct('A')}</button><button data-v="B" class="pad${g.my?.v === 'B' ? ' sel' : ''}" style="background-color:#2f8cff" ${g.phase !== 'q' ? 'disabled' : ''}>${esc(g.B)}${pct('B')}</button></div>
+  <p class="note" style="text-align:center;margin:0">${g.phase === 'q' ? '마감 전까지 바꿀 수 있어요' : g.my ? `+${g.my.pts || 0}점` : '투표하지 않았어요'}</p>`;
   app.querySelectorAll('[data-v]').forEach(b => b.onclick = () => { buzz(20); sock.emit('ans', b.dataset.v); });
 };
-R.math = g => R.quiz(g);
 R.sync = g => {
   const tot = g.dist ? (g.dist.A + g.dist.B) || 1 : 0, pct = k => g.dist ? `<span class="pct">${Math.round(g.dist[k] / tot * 100)}%</span>` : '';
-  app.innerHTML = `<div class="gbar"><span class="gname">${esc(g.name)}</span><span class="pill">${g.i + 1} / ${g.n}</span>${g.phase === 'q' ? timerPill() : ''}</div>
-  <div class="ox2"><button data-v="A" class="pad" style="background-color:#ff4f7b;color:#fff;font-size:24px;${g.my?.v === 'A' ? 'box-shadow:0 0 0 5px #fff' : ''}" ${g.phase !== 'q' ? 'disabled' : ''}>${esc(g.A)}${pct('A')}</button><button data-v="B" class="pad" style="background-color:#2f8cff;color:#fff;font-size:24px;${g.my?.v === 'B' ? 'box-shadow:0 0 0 5px #fff' : ''}" ${g.phase !== 'q' ? 'disabled' : ''}>${esc(g.B)}${pct('B')}</button></div>
-  ${g.phase === 'q' ? `<p class="note" style="text-align:center">${P.team ? '우리 팀 다수가 고를 것 같은 답을 고르세요' : '다수가 고를 것 같은 답을 고르세요'} · 바꿀 수 있어요</p>`
+  app.innerHTML = `${gbar(g)}
+  <div class="ox2 ab"><button data-v="A" class="pad${g.my?.v === 'A' ? ' sel' : ''}" style="background-color:#ff4f7b" ${g.phase !== 'q' ? 'disabled' : ''}>${esc(g.A)}${pct('A')}</button><button data-v="B" class="pad${g.my?.v === 'B' ? ' sel' : ''}" style="background-color:#2f8cff" ${g.phase !== 'q' ? 'disabled' : ''}>${esc(g.B)}${pct('B')}</button></div>
+  ${g.phase === 'q' ? `<p class="note" style="text-align:center;margin:0">${P.team ? '우리 팀 다수가 고를 것 같은 답을 고르세요' : '다수가 고를 것 같은 답을 고르세요'} · 바꿀 수 있어요</p>`
     : `<div class="card center"><p class="mid" style="margin:0">${P.team ? '우리 팀' : '전체'} 다수: ${g.maj ? esc(g.maj === 'A' ? g.A : g.B) : '반반'}${g.ratio ? ` · 싱크 ${g.ratio}%` : ''}</p><p class="${g.my?.pts ? 'ok' : 'mute'}" style="margin:4px 0 0;font-weight:700">${g.my ? (g.my.pts ? `통했다! +${g.my.pts}점` : '이번엔 엇갈렸어요') : '선택하지 않았어요'}</p></div>`}`;
   app.querySelectorAll('[data-v]').forEach(b => b.onclick = () => { buzz(20); sock.emit('ans', b.dataset.v); });
   if (g.phase === 'rev' && g.my) buzzOnce('sy' + g.i, g.my.pts ? OK_B : NO_B);
 };
-R.cho = R.emo = g => {
-  const my = g.my || {};
-  if (g.phase === 'q' && !my.ok && (my.tries || 0) < 5) {
-    app.innerHTML = `<div class="gbar"><span class="gname">${esc(g.name)}</span><span class="pill">${g.i + 1} / ${g.n}</span>${timerPill()}</div>
-    <div class="card center"><div class="${g.id === 'cho' ? 'big' : ''}" style="${g.id === 'emo' ? 'font-size:56px' : 'color:var(--sun)'}">${esc(g.q)}</div>${g.h ? `<p class="mute" style="margin:0">힌트: ${esc(g.h)}</p>` : ''}${g.len ? `<p class="mute" style="margin:0">${g.len}글자</p>` : ''}</div>
-    <form class="card" id="af"><input id="ai" maxlength="30" autocomplete="off" placeholder="정답 입력" style="font-size:24px;text-align:center"><button class="pri" style="min-height:56px;font-size:20px">제출</button>
-    ${my.tries ? `<p class="no" style="margin:0;text-align:center;font-weight:700">땡! "${esc(my.last)}" · 남은 기회 ${5 - my.tries}번</p>` : '<p class="note" style="margin:0;text-align:center">기회는 5번, 먼저 맞힐수록 고득점</p>'}</form>`;
+// 주관식: 스피드 넌센스 퀴즈 · 초성 퀴즈. 바로 채점, 오타 조금은 인정
+R.quiz = R.cho = g => {
+  const my = g.my || {}, max = g.max || 3;
+  if (g.phase === 'q' && !my.ok && (my.tries || 0) < max) {
+    app.innerHTML = `${gbar(g)}
+    <div class="card center qcard">${g.id === 'cho' ? `<div class="note">${esc(g.h || '초성 퀴즈')}</div><div class="big chos" style="font-size:${Math.min(64, Math.floor(300 / Math.max(3, [...String(g.q || '')].length)))}px">${esc(g.q)}</div>` : `<div class="qtext">${esc(g.q)}</div><div class="blanks">${'<i></i>'.repeat(Math.min(10, g.len || 0))}<span>${g.len}글자</span></div>`}</div>
+    <form class="card" id="af"><input id="ai" maxlength="30" autocomplete="off" autocapitalize="off" enterkeyhint="send" placeholder="정답 입력" style="font-size:24px;text-align:center"><button class="pri" style="min-height:56px;font-size:20px">제출</button>
+    ${my.tries ? `<p class="no wob" style="margin:0;text-align:center;font-weight:700">땡! "${esc(my.last)}" · 남은 기회 ${max - my.tries}번</p>` : `<p class="note" style="margin:0;text-align:center">기회 ${max}번 · 먼저 맞힐수록 고득점 · 오타 조금은 인정</p>`}</form>`;
     const i = $('#ai'); i.focus();
     $('#af').onsubmit = e => { e.preventDefault(); const v = i.value.trim(); if (!v) return; sock.emit('ans', v); i.value = ''; buzz(15); };
-  } else if (g.phase === 'q') { if (my.ok) buzzOnce(g.id + g.i, OK_B); app.innerHTML = my.ok ? result(true, my.pts, '정답!', '', '', '다른 사람을 기다리는 중 · 큰 화면을 봐 주세요') : `<div class="res bad"><div class="em">🙈</div><div class="w">기회 소진</div><p>정답은 큰 화면에서 공개돼요</p></div>`; }
-  else app.innerHTML = result(!!my.ok, my.pts, '정답!', my.tries ? '아쉬워요' : '시간 초과', `정답 · ${esc(g.a)}`);
+    if (my.tries) buzzOnce(g.id + g.i + 't' + my.tries, NO_B);
+  } else if (g.phase === 'q') { if (my.ok) buzzOnce(g.id + g.i, OK_B); app.innerHTML = my.ok ? result(true, my.pts, my.near ? '정답 인정!' : '정답!', '', my.near ? `"${esc(my.last)}" · 비슷해서 인정했어요` : '', '다른 사람을 기다리는 중 · 큰 화면을 봐 주세요') : `<div class="res bad"><div class="em">🙈</div><div class="w">기회 소진</div><p>정답은 큰 화면에서 공개돼요</p></div>`; }
+  else app.innerHTML = result(!!my.ok, my.pts, my.near ? '정답 인정!' : '정답!', my.tries ? '아쉬워요' : '시간 초과', `정답 · ${esc(g.a)}`, '') + expl(g.e);
 };
+// 라이어 찾기
 R.liar = g => {
   if (g.phase === 'setup') { app.innerHTML = waitCard('무대 추첨 중…', '뽑히면 이 화면에 제시어가 떠요'); return; }
   if (g.phase === 'show' || g.phase === 'vote') {
-    let top = '';
-    if (g.onStage) top = `<div class="secret" id="sec"><div class="note" style="color:#24104f">카테고리: ${esc(g.cat)}</div><div class="mid">눌러서 확인 (다른 사람이 못 보게!)</div></div>`;
-    else top = head(`카테고리: ${esc(g.cat)}`, '객석');
-    let vote = '';
-    if (g.phase === 'vote') vote = `<div class="card"><div class="mid" style="margin-bottom:10px">라이어는 누구? ${timerPill()}</div><div class="votes">${g.stage.map(p => `<button data-id="${esc(p.id)}" class="${g.myVote === p.id ? 'sel' : ''}">${esc(p.n)}</button>`).join('')}</div></div>`;
-    else vote = waitCard(g.onStage ? '무대로 나와 주세요!' : '무대 위 설명을 잘 들어 보세요', g.onStage ? '제시어를 한 마디로 설명하세요. 너무 쉽게 말하면 라이어가 눈치챕니다.' : '투표가 열리면 라이어를 고르세요. 맞히면 +300');
-    app.innerHTML = top + vote;
-    const sec = $('#sec'); if (sec) { let shown = false; sec.onclick = () => { shown = !shown; buzz(15); sec.innerHTML = shown ? (g.word ? `<div class="note" style="color:#24104f">제시어</div><div class="big">${esc(g.word)}</div><div class="note" style="color:#24104f">다시 누르면 가려져요</div>` : `<div class="big" style="color:var(--hot)">당신은 라이어</div><div class="note" style="color:#24104f">카테고리: ${esc(g.cat)} · 들키지 마세요</div>`) : `<div class="note" style="color:#24104f">카테고리: ${esc(g.cat)}</div><div class="mid">눌러서 확인</div>`; }; }
+    const top = g.onStage ? `<div class="secret" id="sec"><div class="note dk">카테고리 · ${esc(g.cat)}</div><div class="mid">꾹 누르고 있으면 보여요</div><div class="note dk">손을 떼면 다시 가려져요</div></div>` : head(`카테고리: ${esc(g.cat)}`, '객석');
+    let mid;
+    if (g.phase === 'vote') mid = `<div class="card"><div class="mid" style="margin-bottom:10px;display:flex;align-items:center;justify-content:space-between">라이어는 누구? ${timerPill()}</div><div class="votes">${g.stage.map(p => `<button data-id="${esc(p.id)}" class="${g.myVote === p.id ? 'sel' : ''}">${esc(p.n)}</button>`).join('')}</div><p class="note" style="margin:8px 0 0">${g.onStage ? '무대 위 사람도 투표할 수 있어요' : '라이어를 맞히면 +300'}</p></div>`;
+    else if (g.myTurn) { mid = `<div class="res turn"><div class="em">🎤</div><div class="w">내 차례!</div><p>제시어를 한 마디로 설명하세요 · ${g.lap}/${g.laps}바퀴</p></div>`; buzzOnce('lt' + g.lap + g.speaker, [60, 40, 60]); }
+    else if (g.speaker) mid = `<div class="res wait"><div class="em">🎤</div><div class="w">${esc(g.speaker)} 님 차례</div><p>${g.onStage ? '내 차례가 오면 한 마디로! 너무 쉽게 말하면 라이어가 눈치채요' : '잘 듣고 수상한 사람을 찾아보세요'}</p><div class="tag">${g.lap} / ${g.laps}바퀴</div></div>`;
+    else mid = waitCard(g.onStage ? '무대로 나와 주세요!' : '무대를 봐 주세요', g.onStage ? '위 카드를 꾹 눌러 제시어를 확인하세요. 다른 사람이 못 보게!' : '곧 무대 위 사람들이 한 명씩 설명해요');
+    app.innerHTML = top + mid;
+    const sec = $('#sec');
+    if (sec) { const hide = () => { sec.classList.remove('open'); sec.innerHTML = `<div class="note dk">카테고리 · ${esc(g.cat)}</div><div class="mid">꾹 누르고 있으면 보여요</div><div class="note dk">손을 떼면 다시 가려져요</div>`; };
+      const show = e => { e.preventDefault(); buzz(15); sec.classList.add('open'); sec.innerHTML = g.word ? `<div class="note dk">제시어</div><div class="big">${esc(g.word)}</div>` : `<div class="big" style="color:var(--hot)">당신은 라이어</div><div class="note dk">카테고리 ${esc(g.cat)} · 들키지 마세요</div>`; };
+      sec.addEventListener('pointerdown', show); for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) sec.addEventListener(ev, hide); sec.addEventListener('contextmenu', e => e.preventDefault()); }
     app.querySelectorAll('[data-id]').forEach(b => b.onclick = () => { buzz(20); sock.emit('vote', b.dataset.id); });
     return;
   }
-  app.innerHTML = `<div class="card center" style="flex:1"><div class="note">라이어는</div><div class="big">${esc(g.liar)}</div><div class="note">제시어</div><div class="mid">${esc(g.wordRev)}</div><div class="mid ${g.caught ? 'ok' : 'no'}">${g.caught ? '라이어 검거!' : '라이어 승리!'}</div>${g.iAmLiar ? `<p class="mid">${g.caught ? '들켰어요!' : '완벽한 연기! +1000'}</p>` : ''}</div>`;
+  if (g.phase === 'guess') {
+    if (g.iAmLiar && !g.guessed) {
+      buzzOnce('lg', [100, 60, 100]);
+      app.innerHTML = `<div class="res bad"><div class="em">🎯</div><div class="w">들켰어요!</div><p>마지막 기회: 제시어를 맞히면 역전 승리</p></div>
+      <form class="card" id="gf"><input id="gi" maxlength="20" autocomplete="off" placeholder="제시어는? (카테고리 ${esc(g.cat)})" style="font-size:22px;text-align:center"><button class="pri" style="min-height:56px;font-size:20px">한 번에 제출 ${timerPill()}</button></form>`;
+      const i = $('#gi'); i.focus(); $('#gf').onsubmit = e => { e.preventDefault(); const v = i.value.trim(); if (v) sock.emit('guess', v); };
+    } else app.innerHTML = waitCard(`${esc(g.liar)} 님이 라이어!`, g.iAmLiar ? '제출했어요. 결과를 기다려 주세요' : '마지막 기회: 라이어가 제시어를 맞히는 중…');
+    return;
+  }
+  const mine = g.iAmLiar ? (g.liarWin ? '완벽한 연기! +1000' : '아쉽게 들켰어요') : g.onStage ? (g.liarWin ? '라이어를 놓쳤어요' : '시민 승리 +500') : g.voteOk ? '라이어 적중! +300' : '';
+  app.innerHTML = `<div class="res ${g.liarWin ? 'bad' : 'good'}"><div class="em">${g.liarWin ? '🕵️' : '🎉'}</div><div class="w">${g.liarWin ? '라이어 승리' : '시민 승리'}</div><div class="ans">라이어 ${esc(g.liar)} · 제시어 ${esc(g.wordRev)}${g.fake ? ` · 라이어 단어 ${esc(g.fake)}` : ''}</div>${g.guess ? `<p>라이어의 답: "${esc(g.guess.t)}" ${g.guess.ok ? '정답!' : '틀림'}</p>` : ''}${mine ? `<p style="font-size:20px">${mine}</p>` : ''}</div>`;
 };
-
 /* ---------- 액션 게임 ---------- */
 let loops = [], runLocal = 0;
 const stopLoops = () => { loops.forEach(clearInterval); loops = []; };
@@ -180,26 +196,6 @@ function tugLive(g) { const k = $('#rk'), t = $('#tst'); if (!k) return; const p
 // 손가락을 뗀 직전 0.15초 동안의 속도로 세기 계산 (살짝 튕기면 약하게)
 const swipe = (pts, b) => { const a0 = pts[0], dy = a0.y - b.y, dx = b.x - a0.x; let k = pts.length - 1; while (k > 0 && b.t - pts[k - 1].t < 150) k--; const q = pts[k] || a0, vdy = q.y - b.y, dt = Math.max(60, b.t - q.t);
   return { dx, dy, power: Math.max(0, Math.min(1, vdy / dt / 3.5)) }; };
-R.throw = g => {
-  if (g.phase === 'intro') { app.innerHTML = waitCard('눈덩이 던지기', '라운드마다 과녁 거리와 바람이 바뀌어요. 큰 화면에서 과녁 위치를 확인하고, 세기를 조절해 휙!'); return; }
-  const w = g.wind || 0, windTxt = w === 0 ? '바람 없음' : `바람 ${w > 0 ? '→' : '←'} ${Math.abs(w * 10).toFixed(0)}`;
-  if (g.phase !== 'go' || g.thrown) { app.innerHTML = g.thrown ? result(g.mine > 0, g.mine * 3, `${g.mine}점`, '빗나감!', `${g.round} / ${g.rounds} 라운드 · 누적 ${g.total}점`, '내 눈덩이가 어디 떨어졌는지 큰 화면에서 확인!') : waitCard('라운드 종료', `누적 ${g.total}점 · 다음 라운드를 기다려 주세요`); return; }
-  const far = g.far || 70;
-  app.innerHTML = `<div class="gbar"><span class="gname">${esc(g.name)}</span><span class="pill">${g.round}/${g.rounds} · ${windTxt}</span>${timerPill()}</div>
-  <div class="throwzone" id="tz"><div class="tgt" id="tg" style="top:${Math.round((100 - far) * 0.9)}%"></div><div class="farlbl" style="top:${Math.round((100 - far) * 0.9)}%">${far}m</div><div class="snow" id="sb"></div><p>너무 약하면 못 미치고, 너무 세면 넘어가요</p></div>`;
-  const z = $('#tz'), sb = $('#sb'), tg = $('#tg'); let st = null, pts = [];
-  z.addEventListener('pointerdown', e => { e.preventDefault(); st = { x: e.clientX, y: e.clientY, t: performance.now() }; pts = [st]; z.setPointerCapture?.(e.pointerId); });
-  z.addEventListener('pointermove', e => { if (!st) return; pts.push({ x: e.clientX, y: e.clientY, t: performance.now() }); sb.style.transform = `translate(${e.clientX - st.x}px,${Math.min(0, e.clientY - st.y)}px)`; });
-  z.addEventListener('pointerup', e => {
-    if (!st) return; const b = { x: e.clientX, y: e.clientY, t: performance.now() }, sw = swipe(pts, b); st = null;
-    if (sw.dy < 30) { sb.style.transform = ''; toast('위쪽으로 쓸어 올려 주세요'); return; }
-    const power = sw.power, ang = Math.max(-1, Math.min(1, sw.dx / sw.dy * 1.2));
-    const sr = sb.getBoundingClientRect(), tr = tg.getBoundingClientRect(), zr = z.getBoundingClientRect(), ty = (sr.top + sr.height / 2) - (tr.top + tr.height / 2);
-    const hx = ang * 40 + w * 18 * power, fy = power * 100 / far * ty;
-    sb.style.transform = `translate(${hx / 100 * zr.width / 2}px,-${fy}px) scale(.45)`; buzz(30);
-    sock.emit('throw', { p: power, a: ang });
-  });
-};
 R.ten = g => {
   if (g.phase === 'intro') { app.innerHTML = waitCard('10초 맞추기', '시작하면 시계가 3초 뒤 사라져요. 속으로 세다가 정확히 10초에 멈춤!'); return; }
   const fmt = ms => (ms / 1000).toFixed(2) + '초';
@@ -231,40 +227,64 @@ const sideCol = g => TC(g.sideC?.[g.side ?? 0]);
 const sideName = g => esc(g.sideNames?.[g.side ?? 0] || '');
 const sideResult = (g, extra = '') => { const won = (g.win || []).includes(g.side); if (g.win) buzzOnce(g.id + 'w', won ? WIN_B : NO_B); app.innerHTML = `<div class="card center" style="flex:1;background:${won ? sideCol(g) : ''};${won ? 'color:#24104f' : ''}"><div class="note" style="${won ? 'color:#24104f' : ''}">${sideName(g)}</div><div class="big">${!g.win?.length ? '무승부' : won ? '승리!' : '패배…'}</div>${won ? '<div class="mid">팀 전원 +300</div>' : ''}${extra}</div>`; };
 const sideIntro = (g, t, sub) => { app.innerHTML = `<div class="card center" style="flex:1;background:${g.side != null ? sideCol(g) : ''};${g.side != null ? 'color:#24104f' : ''}">${g.side != null ? `<div class="note" style="color:#24104f">우리 팀</div><div class="big">${sideName(g)}</div>` : ''}<div class="mid">${g.phase === 'count' ? '준비!' : t}</div><p style="margin:0;opacity:.8">${sub}</p></div>`; };
+const RH = { R: '✊', S: '✌️', P: '🖐️' }, RN = { R: '바위', S: '가위', P: '보' };
 R.rps = g => {
-  if (g.phase === 'intro') return sideIntro(g, '단체 가위바위보', '팀원 다수가 낸 손이 우리 팀의 손! 3라운드');
+  if (g.phase === 'intro') return sideIntro(g, '단체 가위바위보', '팀원이 가장 많이 낸 손이 우리 팀의 손! 3라운드');
   if (g.phase === 'go') {
     app.innerHTML = `<div class="gbar"><span class="gname">${esc(g.name)}</span><span class="pill" style="background:${sideCol(g)};color:#111">${sideName(g)}</span>${timerPill()}</div><div class="mid" style="text-align:center;font-size:22px">${g.round} / ${g.rounds} 라운드 · 무엇을 낼까요?</div>
-    <div class="rps">${['S', 'R', 'P'].map(h => `<button data-h="${h}" class="${g.hand === h ? 'sel' : ''}"><span>${{ R: '✊', S: '✌️', P: '🖐️' }[h]}</span>${{ R: '바위', S: '가위', P: '보' }[h]}</button>`).join('')}</div><p class="note" style="text-align:center">${g.hand ? '마감 전까지 바꿀 수 있어요' : '하나를 골라 주세요'}</p>`;
-    app.querySelectorAll('[data-h]').forEach(b => b.onclick = () => { buzz(20); sock.emit('rps', b.dataset.h); });
+    <div class="rps">${['S', 'R', 'P'].map(h => `<button data-h="${h}" class="${g.hand === h ? 'sel' : ''}"><span>${RH[h]}</span>${RN[h]}</button>`).join('')}</div><p class="note" style="text-align:center">${g.hand ? '마감 전까지 바꿀 수 있어요' : '하나를 골라 주세요'}</p>`;
+    app.querySelectorAll('[data-h]').forEach(b => b.onclick = () => { buzz(20); app.querySelectorAll('[data-h]').forEach(x => x.classList.toggle('sel', x === b)); sock.emit('rps', b.dataset.h); });
     return;
   }
-  const H = { R: '✊ 바위', S: '✌️ 가위', P: '🖐️ 보' };
-  app.innerHTML = `<div class="card center" style="flex:1"><div class="note">${g.round}라운드 · 우리 팀(${sideName(g)})의 손</div><div class="big">${g.teamHand ? H[g.teamHand] : '안 냄'}</div><div class="mid ${g.beat ? 'ok' : ''}">${g.beat ? `${g.beat}팀을 이겼어요! ${g.hand ? '+' + g.beat * 100 : ''}` : '이긴 팀이 없어요'}</div><p class="mute">내 선택: ${g.hand ? H[g.hand] : '없음'} · 누적 ${g.wins || 0}승</p></div>`;
-  buzzOnce('rps' + g.round, g.beat ? OK_B : NO_B);
+  app.innerHTML = `<div class="card center rpsrev" style="flex:1"><div class="note">${g.round}라운드 · 우리 팀(${sideName(g)})의 손</div><div class="rh" id="rh">✊</div><div class="mid" id="rw" style="visibility:hidden">${g.teamHand ? RN[g.teamHand] : '아무도 안 냄'}</div><div class="mid ${g.beat ? 'ok' : g.lost ? 'no' : ''}" id="rr" style="visibility:hidden;font-size:22px">${g.beat ? `${g.beat}팀을 이겼어요! ${g.hand ? '+' + g.beat * 100 : ''}` : !g.teamHand ? '이번 라운드는 무효예요' : g.lost ? '아쉽게 졌어요' : '비겼어요'}</div><p class="mute" style="margin:0">내 선택 ${g.hand ? RH[g.hand] + ' ' + RN[g.hand] : '없음'} · 누적 ${g.wins || 0}승</p></div>`;
+  const rh = $('#rh'), done = () => { rh.textContent = g.teamHand ? RH[g.teamHand] : '🤷'; $('#rw').style.visibility = ''; $('#rr').style.visibility = ''; if (rh.animate) rh.animate([{ transform: 'scale(.55)' }, { transform: 'scale(1.12)' }, { transform: 'scale(1)' }], { duration: 340, easing: 'cubic-bezier(.2,1.4,.4,1)' }); if (g.beat) app.querySelector('.rpsrev').classList.add('win'); buzzOnce('rps' + g.round, g.beat ? OK_B : NO_B); };
+  if (!rh.animate) return done();
+  rh.animate([{ transform: 'translateY(0) rotate(0)' }, { transform: 'translateY(-22px) rotate(-14deg)' }, { transform: 'translateY(0) rotate(0)' }], { duration: 240, iterations: 3, easing: 'ease-in-out' }).onfinish = done;
 };
+let bakShot = null; // 던진 오재미: 날아가는 동안 결과가 와도 착지 후에 보여 줌
 R.bak = g => {
-  if (g.phase === 'intro' || g.phase === 'count') return sideIntro(g, '하늘 박 터뜨리기', '박이 좌우로 흔들려요! 박이 있는 쪽으로, 적당히 세게 휙 던져야 명중');
+  if (g.phase === 'intro' || g.phase === 'count') return sideIntro(g, '하늘 박 터뜨리기', '박이 좌우로 흔들려요. 박이 지나갈 쪽을 보고 위로 휙! 너무 살살 던지면 닿지 않아요');
   if (g.phase === 'rev') return sideResult(g, `<p style="margin:0">내 명중 ${g.mine}번</p>`);
   app.innerHTML = `<div class="gbar"><span class="gname">${esc(g.name)}</span><span class="pill" style="background:${sideCol(g)};color:#111">${sideName(g)}</span>${timerPill()}</div>
-  <div class="card" style="padding:12px 14px;gap:6px"><div class="row" style="justify-content:space-between"><span class="note">우리 팀 게이지</span><b id="bpt">${g.pct}%</b></div><div class="prog"><i id="bp" style="width:${g.pct}%;background:${sideCol(g)}"></i></div></div>
-  <div class="throwzone" id="tz"><div class="bakt" id="bk">🎊</div><div class="snow bag" id="sb"></div><p id="bf">흔들리는 박을 노려 휙! · 내 명중 <b id="bm">${g.mine}</b></p></div>`;
-  const z = $('#tz'), sb = $('#sb'), bk = $('#bk'); let st = null, pts = [];
+  <div class="card" style="padding:12px 14px;gap:6px"><div class="row" style="justify-content:space-between"><span class="note">우리 팀 박 게이지</span><b id="bpt">${g.pct}%</b></div><div class="prog"><i id="bp" style="width:${g.pct}%;background:${sideCol(g)}"></i></div></div>
+  <div class="bakzone" id="tz"><i class="beam"></i><div class="pend" id="pd"><i class="rope"></i><div class="bakb" id="bk" style="--c:${sideCol(g)};--f:${g.pct}%"></div></div><i class="aim" id="aim"></i><div class="bag" id="sb"></div><p id="bf">박을 노리고 위로 휙! · 내 명중 <b id="bm">${g.mine}</b></p></div>`;
+  const z = $('#tz'), sb = $('#sb'), bk = $('#bk'), pd = $('#pd'), aim = $('#aim'); let st = null, pts = [];
   const AMP = 0.36, bx = t => Math.sin(2 * Math.PI * (t - (g.t0 || 0)) / 2600);
-  loops.push(setInterval(() => { bk.style.left = (50 + bx(Date.now() + offset) * AMP * 100) + '%'; }, 30));
-  z.addEventListener('pointerdown', e => { e.preventDefault(); st = { x: e.clientX, y: e.clientY, t: performance.now() }; pts = [st]; sb.style.transition = 'none'; sb.style.opacity = '1'; z.setPointerCapture?.(e.pointerId); });
-  z.addEventListener('pointermove', e => { if (!st) return; pts.push({ x: e.clientX, y: e.clientY, t: performance.now() }); sb.style.transform = `translate(${e.clientX - st.x}px,${Math.min(0, e.clientY - st.y)}px)`; });
+  const zw = () => z.clientWidth, L = () => Math.max(150, AMP * zw() * 1.3);
+  pd.style.height = L() + 'px';
+  const swing = () => { const s = Math.max(-1, Math.min(1, AMP * zw() * bx(Date.now() + offset) / L())); pd.style.transform = `rotate(${-Math.asin(s) * 180 / Math.PI}deg)`; };
+  swing(); loops.push(setInterval(swing, 30));
+  z.addEventListener('pointerdown', e => { if (bakShot) return; e.preventDefault(); st = { x: e.clientX, y: e.clientY, t: performance.now() }; pts = [st]; z.setPointerCapture?.(e.pointerId); });
+  z.addEventListener('pointermove', e => { if (!st) return; pts.push({ x: e.clientX, y: e.clientY, t: performance.now() }); const dx = e.clientX - st.x, dy = Math.min(0, e.clientY - st.y);
+    sb.style.transform = `translate(${dx}px,${dy}px)`; const len = Math.hypot(dx, dy); aim.style.opacity = len > 20 ? '1' : '0'; aim.style.height = Math.min(260, len * 2.2) + 'px'; aim.style.transform = `translate(${dx}px,${dy}px) rotate(${Math.atan2(dx, -dy) * 180 / Math.PI}deg)`; });
+  const reset = () => { sb.getAnimations?.().forEach(a => a.cancel()); sb.style.transform = ''; sb.style.opacity = '1'; };
   z.addEventListener('pointerup', e => {
-    if (!st) return; const b = { x: e.clientX, y: e.clientY, t: performance.now() }, sw = swipe(pts, b); st = null;
-    if (sw.dy < 30) { sb.style.transform = ''; return; }
-    const zr = z.getBoundingClientRect(), sr = sb.getBoundingClientRect(), kr = bk.getBoundingClientRect(), up = (sr.top + sr.height / 2) - (kr.top + kr.height / 2);
-    const a = sw.dx / sw.dy * up / (AMP * zr.width); // 1 = 박이 오른쪽 끝에 있을 때의 방향
-    sb.style.transition = ''; sb.style.transform = `translate(${sw.dx / sw.dy * up * Math.min(1.3, sw.power / 0.67)}px,-${up * Math.min(1.3, sw.power / 0.67)}px) scale(.4)`; sb.style.opacity = '0'; buzz(20);
-    sock.emit('bak', { p: sw.power, a, t: Date.now() + offset });
-    setTimeout(() => { sb.style.transition = 'none'; sb.style.transform = ''; sb.style.opacity = '1'; }, 420);
+    if (!st) return; aim.style.opacity = '0'; const b = { x: e.clientX, y: e.clientY, t: performance.now() }, sw = swipe(pts, b); st = null;
+    if (sw.dy < 30 || !sb.animate) { sb.style.transform = ''; if (sw.dy < 30) toast('위쪽으로 휙 쓸어 올려 주세요'); if (sw.dy < 30) return; }
+    const sr = sb.getBoundingClientRect(), kr = bk.getBoundingClientRect(), up = (sr.top + sr.height / 2) - (kr.top + kr.height / 2);
+    const a = sw.dx / sw.dy * up / (AMP * zw()); // 1 = 박이 오른쪽 끝에 있을 때의 방향
+    const k = Math.min(1.3, sw.power / 0.67), tx = sw.dx / sw.dy * up * k, ty = up * k;
+    sock.emit('bak', { p: sw.power, a, t: Date.now() + offset }); buzz(20);
+    bakShot = { res: null, landed: false, tx, ty };
+    if (!sb.animate) { bakShot.landed = true; return; }
+    sb.animate([{ transform: `translate(${sw.dx}px,${Math.min(0, -sw.dy)}px) scale(1)` }, { transform: `translate(${tx * .55}px,${-ty * .7 - 30}px) scale(.75) rotate(200deg)` }, { transform: `translate(${tx}px,${-ty}px) scale(.5) rotate(400deg)` }], { duration: 380, easing: 'cubic-bezier(.3,.7,.5,1)', fill: 'forwards' }).onfinish = () => { if (bakShot) { bakShot.landed = true; bakLand(); } };
   });
+  bakLand = () => {
+    const s = bakShot; if (!s || !s.landed || !s.res) return; bakShot = null; const m = s.res, f = $('#bf');
+    if (m.hit) {
+      buzz([15, 30, 15]); sb.style.opacity = '0';
+      bk.animate?.([{ transform: 'translateX(-50%) rotate(0)' }, { transform: 'translateX(-50%) rotate(-9deg) scale(1.08)' }, { transform: 'translateX(-50%) rotate(7deg)' }, { transform: 'translateX(-50%) rotate(0)' }], { duration: 360 });
+      const r = bk.getBoundingClientRect(), zr = z.getBoundingClientRect(), pop = document.createElement('b'); pop.className = 'bakpop'; pop.textContent = '+1'; pop.style.left = (r.left - zr.left + r.width / 2) + 'px'; pop.style.top = (r.top - zr.top) + 'px'; z.append(pop); setTimeout(() => pop.remove(), 800);
+      setTimeout(reset, 250);
+    } else {
+      sb.animate?.([{ transform: `translate(${s.tx}px,${-s.ty}px) scale(.5)`, opacity: 1 }, { transform: `translate(${s.tx * 1.1}px,${-s.ty * .3}px) scale(.5)`, opacity: 0 }], { duration: 300, easing: 'ease-in', fill: 'forwards' }).finished?.then(reset, reset);
+      if (!sb.animate) reset();
+    }
+    if (f) f.innerHTML = `<b class="${m.hit ? 'ok' : 'no'}">${m.hit ? '명중!' : m.low ? '너무 약해요, 더 세게!' : m.dir > 0 ? '박보다 오른쪽으로 갔어요' : '박보다 왼쪽으로 갔어요'}</b> · 내 명중 <b id="bm">${P?.game?.mine ?? 0}</b>`;
+  };
 };
-sock.on('bakr', m => { const f = $('#bf'); if (!f) return; f.innerHTML = `<b class="${m.hit ? 'ok' : 'no'}">${m.hit ? '명중!' : m.low ? '너무 약해요' : m.high ? '너무 세요' : m.dir > 0 ? '오른쪽으로 빗나감' : '왼쪽으로 빗나감'}</b> · 내 명중 <b id="bm">${P?.game?.mine ?? 0}</b>`; if (m.hit) buzz([15, 30, 15]); });
+let bakLand = () => {};
+sock.on('bakr', m => { if (bakShot) { bakShot.res = m; bakLand(); } });
 R.flip = g => {
   if (g.phase === 'intro' || g.phase === 'count') return sideIntro(g, '컬러 판 뒤집기', '다른 팀 색 칸을 눌러 우리 팀 색으로!');
   if (g.phase === 'rev') return sideResult(g, `<p style="margin:0">내가 뒤집은 칸 ${g.mine}개</p>`);
@@ -272,33 +292,6 @@ R.flip = g => {
   app.innerHTML = `<div class="gbar"><span class="gname">${esc(g.name)}</span><span class="pill" style="background:${sideCol(g)};color:#111">${sideName(g)} 색으로!</span>${timerPill()}</div>
   <div class="fboard" style="grid-template-columns:repeat(${g.cols},1fr)">${[...(g.board || '')].map((v, i) => `<button class="ft" data-i="${i}" style="background:${TC(g.sideC[+v])}"></button>`).join('')}</div><p class="note" style="text-align:center;margin:0">뒤집은 칸 <b id="fm">${g.mine}</b>개</p>`;
   app.querySelector('.fboard').addEventListener('pointerdown', e => { const t = e.target.closest('.ft'); if (!t) return; e.preventDefault(); t.style.background = sideCol(g); t.dataset.t = Date.now(); buzz(5); sock.emit('flip', +t.dataset.i); });
-};
-let mic = null;
-async function micOn() {
-  if (mic) return true;
-  try {
-    const st = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
-    const ctx = new (window.AudioContext || window.webkitAudioContext)(); await ctx.resume?.();
-    const an = ctx.createAnalyser(); an.fftSize = 1024; ctx.createMediaStreamSource(st).connect(an);
-    mic = { st, ctx, an, buf: new Float32Array(1024) }; return true;
-  } catch (e) { toast('마이크를 쓸 수 없어요. 브라우저에서 마이크를 허용해 주세요'); return false; }
-}
-function micOff() { if (!mic) return; try { mic.st.getTracks().forEach(t => t.stop()); mic.ctx.close(); } catch (e) {} mic = null; }
-const micLvl = () => { mic.an.getFloatTimeDomainData(mic.buf); let s = 0; for (const v of mic.buf) s += v * v; return Math.min(1, Math.sqrt(s / mic.buf.length) * 5); };
-R.shout = g => {
-  if (g.phase === 'rev') return sideResult(g, `<p style="margin:0">내 에너지 ${g.mine}</p>`);
-  const micBtn = `<button class="pri" id="mOn" style="min-height:64px;font-size:22px">🎤 마이크 켜기</button>`;
-  if (g.phase === 'intro' || g.phase === 'count') {
-    sideIntro(g, '파워 사운드 함성 대결', mic ? '마이크 준비 완료! 시작하면 크게 외치세요' : '아래 버튼으로 마이크를 먼저 켜 주세요');
-    if (!mic) { app.insertAdjacentHTML('beforeend', micBtn); $('#mOn').onclick = async () => { if (await micOn()) render(); }; }
-    return;
-  }
-  if (!mic) { app.innerHTML = `<div class="card center" style="flex:1"><div class="mid">마이크를 켜야 참여할 수 있어요</div><p class="mute">터치는 점수가 없어요. 함성만 인정!</p></div>` + micBtn; $('#mOn').onclick = async () => { if (await micOn()) render(); }; return; }
-  app.innerHTML = `<div class="gbar"><span class="gname">${esc(g.name)}</span><span class="pill" style="background:${sideCol(g)};color:#111">${sideName(g)}</span>${timerPill()}</div>
-  <div class="card center" style="flex:1;gap:10px"><div class="big" id="sv" style="color:${sideCol(g)}">0</div><div class="vmeter"><i id="sl" style="background:${sideCol(g)}"></i></div><div class="mid">소리 질러!!</div><p class="note" style="margin:0">내 에너지 <b id="sm">${g.mine || 0}</b></p></div>`;
-  let acc = 0, n = 0, tot = g.mine || 0;
-  loops.push(setInterval(() => { if (!mic) return; const v = micLvl(); acc += v; n++; const l = $('#sl'), sv = $('#sv'); if (l) l.style.height = Math.round(v * 100) + '%'; if (sv) sv.textContent = Math.round(v * 100); }, 60));
-  loops.push(setInterval(() => { if (!n) return; const avg = acc / n; acc = 0; n = 0; sock.emit('shout', avg); tot += avg * 4; const m = $('#sm'); if (m) m.textContent = Math.round(tot); if (avg > .5) buzz(10); }, 200));
 };
 /* ---------- 두뇌 퍼즐 ---------- */
 const CUBEC = ['#ff4f7b', '#ffd23f', '#2fe0a8', '#38b6ff'];
@@ -322,14 +315,14 @@ R.cube = g => {
 };
 const SEGXY = { a: [10, 0, 50, 0], b: [58, 6, 58, 44], c: [58, 56, 58, 94], d: [10, 100, 50, 100], e: [2, 56, 2, 94], f: [2, 6, 2, 44], g: [10, 50, 50, 50] };
 const SLOTS = (() => { const out = []; [10, 160, 310].forEach((x0, k) => 'abcdefg'.split('').forEach((sg, j) => { const [x1, y1, x2, y2] = SEGXY[sg]; out[(k === 0 ? 0 : k === 1 ? 8 : 15) + j] = [x0 + x1, y1, x0 + x2, y2]; })); out[7] = [115, 30, 115, 70]; return out; })();
-const stickS = ([x1, y1, x2, y2], cls = '') => `<g class="mst ${cls}"><line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/><circle cx="${x1}" cy="${y1}" r="5.5"/></g>`;
+const stickS = ([x1, y1, x2, y2], cls = '') => { const h = x1 === x2 ? [x1, Math.min(y1, y2)] : [Math.max(x1, x2), y1]; return `<g class="mst ${cls}"><line class="w0" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/><line class="w1" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/><ellipse cx="${h[0]}" cy="${h[1]}" rx="${x1 === x2 ? 5.2 : 6.4}" ry="${x1 === x2 ? 6.4 : 5.2}"/></g>`; };
 function eqPhone(st, sel, play, hi) {
-  return `<svg class="eq" viewBox="-12 -14 412 130">${SLOTS.map((xy, i) => (st[i] === '1' ? stickS(xy, (sel === i ? 'sel' : '') + (hi && hi[i] ? ' hi' : '')) : play ? `<line class="slot" x1="${xy[0]}" y1="${xy[1]}" x2="${xy[2]}" y2="${xy[3]}"/>` : '')
+  return `<svg class="eq" viewBox="-12 -14 412 130">${SLOTS.map((xy, i) => (st[i] === '1' ? stickS(xy, (sel === i ? 'sel' : '') + (hi && hi[i] ? ' hi' : '')) : play && sel >= 0 ? `<line class="slot" x1="${xy[0]}" y1="${xy[1]}" x2="${xy[2]}" y2="${xy[3]}"/>` : '')
     + (play ? `<line class="hit" data-s="${i}" x1="${xy[0]}" y1="${xy[1]}" x2="${xy[2]}" y2="${xy[3]}"/>` : '')).join('')}${stickS([95, 50, 135, 50])}${stickS([250, 40, 290, 40])}${stickS([250, 60, 290, 60])}</svg>`;
 }
 const GRID = (() => { const o = []; for (let r = 0; r < 4; r++) for (let c = 0; c < 3; c++) o[r * 3 + c] = [60 * c + 8, 60 * r, 60 * c + 52, 60 * r]; for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) o[12 + r * 4 + c] = [60 * c, 60 * r + 8, 60 * c, 60 * r + 52]; return o; })();
 function gridPhone(st, sel, play, hi) {
-  return `<svg class="eq grid" viewBox="-16 -16 212 212">${GRID.map((xy, i) => (st[i] === '1' ? stickS(xy, (sel === i ? 'sel' : '') + (hi && hi[i] ? ' hi' : '')) : `<line class="slot" x1="${xy[0]}" y1="${xy[1]}" x2="${xy[2]}" y2="${xy[3]}"/>`)
+  return `<svg class="eq grid" viewBox="-16 -16 212 212">${GRID.map((xy, i) => (st[i] === '1' ? stickS(xy, (sel === i ? 'sel' : '') + (hi && hi[i] ? ' hi' : '')) : `<line class="slot${play && sel >= 0 ? '' : ' faint'}" x1="${xy[0]}" y1="${xy[1]}" x2="${xy[2]}" y2="${xy[3]}"/>`)
     + (play ? `<line class="hit" data-s="${i}" x1="${xy[0]}" y1="${xy[1]}" x2="${xy[2]}" y2="${xy[3]}"/>` : '')).join('')}</svg>`;
 }
 R.match = g => {
@@ -339,7 +332,7 @@ R.match = g => {
   if (g.place) { buzzOnce('match' + g.round, OK_B); app.innerHTML = puzDone(g, '정답!'); return; }
   let st = g.st, sel = -1, moved = false, cnt = 0;
   const draw = msg => {
-    app.innerHTML = `<div class="gbar"><span class="gname">${esc(g.name)}</span><span class="pill">${g.round}/${g.rounds}</span>${timerPill()}</div>
+    app.innerHTML = `<div class="gbar"><span class="gname">${esc(g.name)}</span><span class="pill">${g.round}/${g.rounds} · ${['', '쉬움', '보통', '어려움'][g.plv] || '보통'}</span>${timerPill()}</div>
     <div class="card center" style="gap:6px"><div class="note">${shape ? `성냥 <b>${need}개</b>를 옮겨 정사각형 <b>${g.mk}개</b> 만들기` : '딱 한 개만 옮겨 맞는 식으로!'}</div><div class="mid">${moved ? '' : sel < 0 ? '옮길 성냥개비를 누르세요' : '놓을 빈 자리를 누르세요'}</div><p class="note" style="margin:0">옮긴 성냥 ${cnt} / ${need}${g.tries ? ` · 시도 ${g.tries}번` : ''}</p></div>
     <div class="eqbox">${pic(st, sel, !moved)}</div>${msg ? `<p class="${msg[0]}" style="text-align:center;font-weight:900;font-size:22px;margin:0">${msg[1]}</p>` : ''}<button class="ghost" id="mr" style="min-height:52px">되돌리기</button>`;
     app.querySelectorAll('.hit').forEach(h => h.addEventListener('pointerdown', e => { e.preventDefault(); if (moved) return; const i = +h.dataset.s;
@@ -354,10 +347,17 @@ R.match = g => {
 let matchUndo = null;
 sock.on('matchr', m => { if (!m.ok && matchUndo) { buzz(NO_B); setTimeout(() => matchUndo && matchUndo(), 700); } });
 R.draw = g => {
-  if (g.phase === 'won' && g.won) { buzzOnce('won' + g.i + (g.won || ''), WIN_B); app.innerHTML = `<div class="card center" style="flex:1;background:var(--gold-grad);color:#14121c"><div class="big">당첨!</div><p class="mid">이 화면을 진행자에게 보여 주세요</p></div>`; buzz([100, 60, 100, 60, 300]); return; }
-  app.innerHTML = waitCard(g.phase === 'spin' ? '두근두근…' : g.phase === 'won' ? `당첨: ${esc(g.wname)}` : '경품 추첨', g.phase === 'won' ? '다음 기회를 노려 보세요!' : '내 이름이 불릴까요?');
+  if (g.phase === 'won' && g.won) {
+    buzzOnce('won' + g.di, WIN_B);
+    app.innerHTML = `<div class="card center drawwin" style="flex:1"><div class="em">🎉</div><div class="big">당첨!</div><p class="mid">이 화면을 진행자에게 보여 주세요</p></div>`;
+    const c = app.querySelector('.drawwin'); if (c.animate) for (let k = 0; k < 26; k++) { const i = document.createElement('i'); i.className = 'cf'; i.style.background = ['#ffd23f', '#ff4f7b', '#2fe0a8', '#38b6ff', '#fff'][k % 5]; c.append(i); const ang = Math.random() * Math.PI * 2, d = 120 + Math.random() * 160;
+      i.animate([{ transform: 'translate(0,0) rotate(0)', opacity: 1 }, { transform: `translate(${Math.cos(ang) * d}px,${Math.sin(ang) * d + 80}px) rotate(${Math.random() * 720}deg)`, opacity: 0 }], { duration: 1400 + Math.random() * 700, easing: 'cubic-bezier(.15,.7,.4,1)', fill: 'forwards' }); }
+    return;
+  }
+  if (g.phase === 'spin') { app.innerHTML = `<div class="card center drawspin" style="flex:1"><div class="drum"><i></i><i></i><i></i></div><div class="mid">두근두근…</div><p class="mute" style="margin:0">내 이름이 불릴까요? 큰 화면을 봐 주세요</p></div>`; return; }
+  if (g.phase === 'won') { app.innerHTML = `<div class="card center drawother" style="flex:1"><div class="note">이번 당첨자</div><div class="big">${esc(g.wname)}</div><p class="mid" style="font-size:22px">축하해 주세요! 👏</p><p class="mute" style="margin:0">다음 추첨을 기다려 주세요</p></div>`; return; }
+  app.innerHTML = waitCard('경품 추첨', '진행자가 추첨을 시작하면 이 화면에서도 결과를 알려 드려요');
 };
-
 /* 화면 꺼짐 방지(지원 브라우저만) */
 let wl = null; const keepAwake = async () => { try { if ('wakeLock' in navigator && document.visibilityState === 'visible') wl = await navigator.wakeLock.request('screen'); } catch (e) {} };
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { keepAwake(); if (!sock.connected) sock.connect(); } });

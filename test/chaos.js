@@ -2,8 +2,8 @@
 const { io } = require('socket.io-client');
 const URL = process.env.URL || 'http://localhost:3000', N = +process.env.N || 30;
 const sleep = ms => new Promise(r => setTimeout(r, ms)), R = Math.random, pick = a => a[Math.floor(R() * a.length)];
-const GAMES = (process.env.G || 'quiz ox bal cho emo math sync liar run tug throw ten react rps bak flip shout cube match draw').split(' ');
-const EVENTS = ['ans', 'vote', 'step', 'tap', 'throw', 'ten', 'rps', 'bak', 'flip', 'shout', 'cube', 'match', 'react'];
+const GAMES = (process.env.G || 'quiz ox bal cho math sync liar run tug ten react rps bak flip cube match draw').split(' ');
+const EVENTS = ['ans', 'vote', 'guess', 'step', 'tap', 'ten', 'rps', 'bak', 'flip', 'cube', 'match', 'react'];
 const JUNK = [null, undefined, {}, [], '', 'x'.repeat(500), -1, 1e309, NaN, 99999, { p: 'a', a: {}, t: -5, ms: 'z' }, ['r9', 'zz', null], '0'.repeat(24), 1, 'A', 'O', 'R', { ms: 10000 }];
 (async () => {
   let host = io(URL, { transports: ['websocket'] }), H = {}; const onH = s => { H = { ...H, ...s }; }; host.on('h', onH);
@@ -33,7 +33,7 @@ const JUNK = [null, undefined, {}, [], '', 'x'.repeat(500), -1, 1e309, NaN, 9999
       else if (x < 0.50) { await act('teams', { on: R() < 0.7, count: 2 + Math.floor(R() * 7) }); }
       else if (x < 0.52) { await act(pick(['reveal', 'revive', 'draw', 'drawex', 'resetScores', 'lock', 'lock'])); }
       // 나머지: 참가자들이 정상·비정상 입력을 마구 보냄
-      for (const s of ps) if (s.connected && R() < 0.5) { const ev = pick(EVENTS); s.emit(ev, R() < 0.5 ? pick(JUNK) : (ev === 'ans' ? pick([1, 2, 3, 4, 'O', 'X', 'A', 'B', '정답']) : ev === 'flip' ? Math.floor(R() * 80) : { p: R(), a: R() - .5, ms: 9000 + R() * 2000, t: Date.now() })); }
+      for (const s of ps) if (s.connected && R() < 0.5) { const ev = pick(EVENTS); s.emit(ev, R() < 0.5 ? pick(JUNK) : (ev === 'ans' ? pick([1, 2, 3, 4, 'O', 'X', 'A', 'B', '정답', '후다닭', 'x'.repeat(500)]) : ev === 'flip' ? Math.floor(R() * 80) : { p: R(), a: R() - .5, ms: 9000 + R() * 2000, t: Date.now() })); }
       await sleep(150 + R() * 250); n++;
       if (!H.game) break;
     }
@@ -44,7 +44,7 @@ const JUNK = [null, undefined, {}, [], '', 'x'.repeat(500), -1, 1e309, NaN, 9999
   if (process.env.PIN) { console.log(bad.length ? 'FAIL ' + bad : 'ALL OK'); process.exit(0); }
   // 0명일 때 시작
   for (const s of ps) s.disconnect(); await act('bots', { n: 0 }); await sleep(500);
-  for (const id of GAMES) { await act('start', { game: id, opt: { sec: 5 } }); if (id === 'liar') await act('liar', { cat: 0 }); for (let k = 0; k < 5; k++) { await act('next'); await sleep(100); } await act('end'); }
+  for (const id of GAMES) { await act('start', { game: id, opt: { sec: 5 } }); if (id === 'liar') await act('liar', { cat: 0 }); for (let k = 0; k < 12; k++) { if (id === 'liar' && k === 6) await act('liarVote'); await act('next'); await sleep(100); } await act('end'); }
   console.log('빈 방 시작 테스트', (await health()) ? '✓' : '✗ DOWN');
   console.log(bad.length ? 'FAIL ' + bad : 'ALL OK'); process.exit(0);
 })();
