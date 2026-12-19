@@ -43,6 +43,8 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   const truth = st => { const a = MK[st.slice(0, 7)], b = MK[st.slice(8, 15)], c = MK[st.slice(15)]; return a !== undefined && b !== undefined && c !== undefined && (st[7] === '1' ? a + b : a - b) === c; };
   await play('match', async () => { await act('next'); await sleep(300); const st = H.game.st; let ans = null; if (H.game.kind === 'eq') for (let i = 0; i < 22 && !ans; i++) if (st[i] === '1') for (let j = 0; j < 22; j++) if (st[j] === '0') { const a = st.split(''); a[i] = '0'; a[j] = '1'; if (truth(a.join(''))) { ans = a.join(''); break; } }
     ps.forEach((s, i) => s.emit('match', i % 2 ? ans : st)); await sleep(1200); console.log('  match', st, '->', ans, 'solved', H.game.solved); if (H.game.phase === 'go') await act('next'); await sleep(200); });
+  const ESC = require('../lib/escape').SCENARIOS[0].locks.map(l => l.a);
+  await play('escape', async () => { await act('next'); await sleep(3300); for (let k = 0; k < 6; k++) { ps.forEach((s, i) => { const g = s.state?.game; if (g?.k != null && g.k < 5 && i % 7 === 0) s.emit('esc', { k: g.k, v: Math.random() < .7 ? ESC[g.k] : '0000' }); }); await sleep(2300); } console.log('  escape fin', H.game.teams?.map(t => t.n + ':' + t.k + (t.ms != null ? ' ' + t.ms + 'ms' : '')).join(', ')); await act('next'); await sleep(300); await act('next'); await sleep(300); }, { sec: 120 });
   await play('draw', async () => { await act('draw'); await sleep(4900); const w = ps.filter(s => s.state?.game?.won).length; console.log('  winner', H.game.wname, 'phones lit', w); });
   // 재접속: 10명 끊었다가 같은 토큰으로 복귀
   for (const s of ps.slice(0, 10)) s.disconnect(); await sleep(300); console.log('after drop on=', H.on);

@@ -8,6 +8,7 @@ const express = require('express');
 const { Server } = require('socket.io');
 const QRCode = require('qrcode');
 const { DEF, PACK_VER, parse, toText, AI, chosung, norm, judge } = require('./lib/packs');
+const { SCENARIOS } = require('./lib/escape');
 
 const PORT = +process.env.PORT || 3000;
 const MAX_PLAYERS = +process.env.MAX_PLAYERS || 300;
@@ -60,14 +61,14 @@ function award(r, p, pts) { if (!p || !pts) return; p.score += pts; if (r.game) 
 const touch = r => { r.last = now(); r.dirtyH = true; r.dirtyP = true; saveSoon(); };
 
 /* ---------------- games ---------------- */
-const SEC = { quiz: 25, ox: 12, bal: 12, cho: 30, liarVote: 25, liarGuess: 20, run: 30, tug: 20, math: 10, sync: 7, rps: 7, bak: 35, flip: 40, cube: 60, match: 45 };
+const SEC = { quiz: 25, ox: 12, bal: 12, cho: 30, liarVote: 25, liarGuess: 20, run: 30, tug: 20, math: 10, sync: 7, rps: 7, bak: 35, flip: 40, cube: 60, match: 45, escape: 600 };
 const GAMES = {
   quiz: { name: '스피드 넌센스 퀴즈', type: 'q' }, ox: { name: 'OX 상식 서바이벌', type: 'q' }, bal: { name: '밸런스 투표', type: 'q' },
   cho: { name: '초성 퀴즈', type: 'q' }, liar: { name: '라이어 찾기' },
-  run: { name: '스피드 터치 릴레이' }, ten: { name: '골든 타임 10.00' }, tug: { name: '파워 로프 배틀' }, react: { name: '반응속도 대결' }, draw: { name: '럭키 넘버 드럼' },
+  run: { name: '스피드 터치 릴레이' }, ten: { name: '골든 타임 10.00' }, tug: { name: '파워 로프 배틀' }, react: { name: '반응속도 대결' }, draw: { name: '럭키 드로우' },
   math: { name: '스피드 암산 배틀', type: 'q' }, sync: { name: '팀 싱크 밸런스', type: 'q' }, rps: { name: '단체 가위바위보' },
   bak: { name: '하늘 박 터뜨리기' }, flip: { name: '컬러 판 뒤집기 배틀' },
-  cube: { name: '큐브 맞추기' }, match: { name: '성냥개비 옮기기' }
+  cube: { name: '큐브 맞추기' }, match: { name: '성냥개비 옮기기' }, escape: { name: '방탈출 팀 미션' }
 };
 /* ---- 큐브 맞추기: 3x3 판의 줄을 밀어 목표 무늬와 똑같이 ---- */
 function cubeMove(b, m) {
@@ -100,8 +101,8 @@ const MATCH = (() => { const out = new Map();
     let sols = 0; for (let i = 0; i < 22; i++) if (st[i] === '1') for (let j = 0; j < 22; j++) if (st[j] === '0') { const s = st.split(''); s[i] = '0'; s[j] = '1'; if (eqTrue(eqRead(s.join('')))) sols++; }
     let from = -1, to = -1; for (let i = 0; i < 22; i++) { if (st[i] === '1' && sol[i] === '0') from = i; if (st[i] === '0' && sol[i] === '1') to = i; }
     const same = blk(from) === blk(to), op = blk(from) === 1 || blk(to) === 1;
-    return { st, sol, lv: sols >= 2 || same ? 1 : sols === 1 && !op ? 3 : 2 };
-  }); })();
+    return { st, sol, sols, lv: sols >= 2 || same ? 1 : sols === 1 && !op ? 3 : 2 };
+  }).filter(x => x.sols <= 2); })(); // 아무거나 옮겨도 맞는 싱거운 문제(답 3개 이상)는 뺌
 /* ---- 성냥개비 모양 만들기: 3x3 칸 격자(성냥 자리 24개). 성냥 N개를 옮겨 작은 정사각형 K개 ---- */
 const cellE = (r, c) => [r * 3 + c, (r + 1) * 3 + c, 12 + r * 4 + c, 12 + r * 4 + c + 1];
 function sqCount(st) { // 모든 성냥이 정사각형의 변이면 정사각형 수, 아니면 -1
@@ -171,10 +172,14 @@ function setTimer(r, ms, fn) { clearTimeout(r.timer); r.timer = setTimeout(() =>
 function startGame(r, id, opt = {}) {
   clearTimeout(r.timer);
   const lv = [0, 1, 2, 3].includes(+opt.lv) ? +opt.lv : 2;
-  const g = r.game = { id, name: GAMES[id].name, phase: 'intro', i: -1, gain: new Map(), answers: new Map(), lv, sec: Math.min(120, Math.max(5, +opt.sec || SEC[id] || 15)) };
+  const g = r.game = { id, name: GAMES[id].name, phase: 'intro', i: -1, gain: new Map(), answers: new Map(), lv, sec: Math.min(id === 'escape' ? 1200 : 120, Math.max(5, +opt.sec || SEC[id] || 15)) };
   if (GAMES[id].type === 'q') {
     // 한 판은 7문제(팀 싱크는 5문제). 난이도에 맞춰 문제 목록에서 매번 무작위로 뽑음
-    let items = id === 'math' ? mathItems(Q_PER, lv || 2) : id === 'sync' ? shuffle(parse.bal(r.packs.bal)).slice(0, 5) : id === 'bal' ? shuffle(parse.bal(r.packs.bal)).slice(0, Q_PER) : pickLv(parse[id](r.packs[id]), lv, Q_PER);
+    // 같은 행사(방)에서 이미 낸 문제는 다 쓸 때까지 다시 안 냄
+    const fresh = (pk, list, need) => { r.usedQ = r.usedQ || {}; const u = r.usedQ[pk] = r.usedQ[pk] || new Set(), key = x => x.q || x.a + '|' + x.b; let f = list.filter(x => !u.has(key(x))); if (f.length < need) { u.clear(); f = list; } return { f, mark: xs => xs.forEach(x => u.add(key(x))) }; };
+    let items;
+    if (id === 'math') items = mathItems(Q_PER, lv || 2);
+    else { const pk = id === 'sync' ? 'bal' : id, need = id === 'sync' ? 5 : Q_PER, { f, mark } = fresh(pk, parse[pk](r.packs[pk]), need); items = id === 'sync' || id === 'bal' ? shuffle(f).slice(0, need) : pickLv(f, lv, need); mark(items); }
     if (opt.count) items = items.slice(0, Math.max(1, +opt.count));
     if (!items.length) { r.game = null; return '문제가 없습니다. 문제 편집에서 입력해 주세요.'; }
     g.items = items; g.n = items.length;
@@ -187,6 +192,7 @@ function startGame(r, id, opt = {}) {
   if (id === 'sync') { g.syncSum = new Map(); g.syncN = new Map(); }
   if (id === 'rps') { g.round = 0; g.rounds = 3; makeSides(r, g); g.wins = Array(g.sideN.length).fill(0); }
   if (id === 'bak' || id === 'flip') makeSides(r, g);
+  if (id === 'escape') { g.sc = SCENARIOS.find(x => x.id === opt.sc) || SCENARIOS[0]; g.name = '방탈출 · ' + g.sc.name; }
   if (id === 'cube' || id === 'match') { g.round = 0; g.rounds = 3; g.sum = new Map(); g.kind = ['eq', 'shape', 'mix'].includes(opt.kind) ? opt.kind : 'mix'; g.used = new Set(); }
   return null;
 }
@@ -376,7 +382,7 @@ function rpsEnd(r) {
 }
 /* ---- 큐브·성냥개비: 라운드마다 같은 문제, 먼저 푼 순서대로 ---- */
 function puzRound(r) {
-  const g = r.game; g.round++; g.done = new Map(); g.order = []; g.tries = new Map(); g.phase = 'go'; g.endsAt = now() + g.sec * 1000; g.t0 = now();
+  const g = r.game; g.round++; g.done = new Map(); g.order = []; g.tries = new Map(); g.phase = 'go'; g.endsAt = now() + g.sec * 1000; g.t0 = now(); g.hint = false;
   if (g.id === 'cube') { const c = cubeMake((g.lv === 1 ? 1 : g.lv === 3 ? 3 : 2) + g.round); g.cubeT = c.t; g.cubeS = c.sc; }
   else { const k = g.kind === 'mix' ? (g.round === 2 ? 'shape' : 'eq') : g.kind;
     // 라운드마다 한 단계씩 어려워짐(쉬움 고르면 1→1→2, 보통 1→2→3, 어려움 2→3→3). 같은 판에서 같은 문제는 안 나옴
@@ -395,8 +401,8 @@ function puzEnd(r) {
 function puzSolved(r, p) { const g = r.game; g.done.set(p.token, now() - g.t0); g.order.push(p.token); markMe(r, p); r.dirtyLive = true; if (g.order.length >= connected(r).length) setTimer(r, 1500, () => puzEnd(r)); }
 
 /* ---- 하늘 박 터뜨리기: 오재미를 던져 팀 게이지 100%면 박이 열림 ---- */
-const BAK_K = 8, BAK_FLY = 380, BAK_TOL = 0.3; // 1인당 명중 8번이면 게이지 100%. 오재미 비행 시간(ms), 명중 허용 폭
-const BAK_P = 2600, bakX = (g, t) => Math.sin(2 * Math.PI * (t - g.t0) / BAK_P); // 박이 좌우로 흔들림(-1~1)
+const BAK_K = 8, BAK_FLY = 220, BAK_TOL = 0.4; // 1인당 명중 8번이면 게이지 100%. 오재미 비행 시간(ms), 명중 허용 폭(휴대폰 화면에서 박과 오재미가 겹쳐 보이는 폭)
+const BAK_P = 3400, bakX = (g, t) => Math.sin(2 * Math.PI * (t - g.t0) / BAK_P); // 박이 좌우로 흔들림(-1~1)
 const bakPct = (g, s) => Math.min(100, Math.round(g.hits[s] / (Math.max(1, g.sideN[s]) * BAK_K) * 100));
 function bakGo(r) { const g = r.game; g.phase = 'go'; g.t0 = now(); g.endsAt = now() + g.sec * 1000; g.hits = Array(g.sideN.length).fill(0); g.ind = new Map(); g.opened = []; g.rate = new Map(); setTimer(r, g.sec * 1000, () => bakEnd(r)); }
 function bakEnd(r) {
@@ -418,6 +424,18 @@ function flipEnd(r) {
   for (const s of g.win) sideAward(r, g, s, 300);
   for (const [tok, f] of g.fl) award(r, r.players.get(tok), Math.min(300, f * 5));
 }
+/* ---- 방탈출: 팀원마다 다른 쪽지, 자물쇠를 차례로 풀기 ---- */
+const ESC_PEN = 30000; // 힌트 한 번에 +30초
+function escGo(r) { const g = r.game; makeSides(r, g); const n = g.sideN.length; g.phase = 'go'; g.t0 = now(); g.endsAt = now() + g.sec * 1000;
+  g.prog = Array(n).fill(0); g.pen = Array(n).fill(0); g.hints = Array.from({ length: n }, () => new Set()); g.wrong = Array(n).fill(null); g.cool = Array(n).fill(0); g.fin = []; g.solver = new Map(); g.rate = new Map();
+  setTimer(r, g.sec * 1000, () => escEnd(r)); }
+const escMem = (r, g, s) => [...g.side].filter(([t, x]) => { const p = r.players.get(t); return x === s && p?.sid && !p.bot; }).map(([t]) => t); // 봇은 말을 못 하니 쪽지를 안 줌
+const escClues = (clues, j, m) => m <= 0 || j < 0 ? clues : m >= clues.length ? [clues[j % clues.length]] : clues.filter((_, i) => i % m === j);
+function escEnd(r) { const g = r.game; if (g.phase !== 'go') return; clearTimeout(r.timer); g.phase = 'rev'; g.endsAt = undefined;
+  g.order = g.sideN.map((_, s) => s).filter(s => g.sideN[s]).sort((a, b) => { const fa = g.fin.find(x => x.s === a), fb = g.fin.find(x => x.s === b); if (fa && fb) return fa.ms - fb.ms; if (fa || fb) return fa ? -1 : 1; return g.prog[b] - g.prog[a]; });
+  g.win = g.fin.length ? [g.fin[0].s] : []; g.order.forEach((s, i) => { if (escTime(g, s) != null) sideAward(r, g, s, [1000, 700, 500, 400, 300][i] || 300); }); }
+const escTime = (g, s) => { const f = g.fin.find(x => x.s === s); return f ? f.ms : null; };
+const mmss = ms => { const t = Math.round(ms / 1000); return Math.floor(t / 60) + '분 ' + String(t % 60).padStart(2, '0') + '초'; };
 function sideEndRank(r, g, val) { endGame(r); g.rank = g.sideNames.map((n, s) => ({ n: n + ` (${g.sideN[s]}명)`, s: val(s), team: g.sideC[s] })).sort((a, b) => parseFloat(b.s) - parseFloat(a.s)); g.sideRank = true; }
 
 /* ---------------- host actions ---------------- */
@@ -443,12 +461,14 @@ function hostAction(r, m, sock) {
       }
       else if (g.id === 'ten') { if (g.phase === 'intro' || (g.phase === 'rev' && !g.last)) tenRound(r); else if (g.phase === 'go') tenEnd(r); else if (g.phase === 'rev') { endGame(r); g.rank = [...g.sum].sort((a, b) => a[1] - b[1]).slice(0, 10).map(([t, e]) => ({ n: r.players.get(t)?.name || '?', s: '오차 합 ' + (e / 1000).toFixed(2) + '초', team: r.players.get(t)?.team })); } }
       else if (g.id === 'rps') { if (g.phase === 'intro' || (g.phase === 'rev' && !g.last)) rpsRound(r); else if (g.phase === 'go') rpsEnd(r); else if (g.phase === 'rev') sideEndRank(r, g, s => g.wins[s] + '승'); }
+      else if (g.id === 'escape') { if (g.phase === 'intro') countdown(r, () => escGo(r)); else if (g.phase === 'go') escEnd(r); else if (g.phase === 'rev') { endGame(r); g.rank = g.order.map((s, i) => ({ n: g.sideNames[s] + ` (${g.sideN[s]}명)`, s: escTime(g, s) != null ? mmss(escTime(g, s)) : `자물쇠 ${g.prog[s]}/${g.sc.locks.length}`, team: g.sideC[s] })); g.sideRank = true; } }
       else if (g.id === 'bak') { if (g.phase === 'intro') countdown(r, () => bakGo(r)); else if (g.phase === 'go') bakEnd(r); else if (g.phase === 'rev') sideEndRank(r, g, s => bakPct(g, s) + '%'); }
       else if (g.id === 'flip') { if (g.phase === 'intro') countdown(r, () => flipGo(r)); else if (g.phase === 'go') flipEnd(r); else if (g.phase === 'rev') { const c = flipCount(g); sideEndRank(r, g, s => c[s] + '칸'); } }
       else if (g.id === 'cube' || g.id === 'match') { if (g.phase === 'intro' || (g.phase === 'rev' && !g.last)) puzRound(r); else if (g.phase === 'go') puzEnd(r); else if (g.phase === 'rev') { endGame(r); g.rank = [...g.sum].sort((a, b) => b[1] - a[1]).slice(0, 10).map(([t, s]) => ({ n: r.players.get(t)?.name || '?', s, team: r.players.get(t)?.team })); } }
       else if (g.id === 'react') { if (g.phase === 'intro' || (g.phase === 'rev' && !g.last)) reactRound(r); else if (g.phase === 'rev') { endGame(r); g.rank = [...g.best].sort((a, b) => a[1] - b[1]).slice(0, 10).map(([t, ms]) => ({ n: r.players.get(t)?.name || '?', s: ms + 'ms', team: r.players.get(t)?.team })); } }
       break;
     case 'reveal': if (g && GAMES[g.id].type === 'q') reveal(r); break;
+    case 'hint': if (g && g.id === 'match' && g.phase === 'go') g.hint = true; break;
     case 'revive': if (g && g.id === 'ox' && g.lastOut) { for (const t of g.lastOut) g.alive.add(t); g.lastOut = []; } break;
     case 'liar': if (g && g.id === 'liar') { if (m.mode) g.fool = m.mode === 'fool'; const e = liarStart(r, m.cat); if (e) return e; } break;
     case 'liarVote': if (g && g.id === 'liar' && g.phase === 'show') liarVote(r); break;
@@ -548,13 +568,15 @@ function hostView(r, full) {
   if (g.id === 'react') { G_.round = g.round; G_.rounds = g.rounds; G_.top = g.top; G_.done = g.res?.size || 0; G_.fouls = g.fouls?.size || 0; G_.last = g.last; }
   if (g.side && (g.id === 'rps' || g.id === 'bak' || g.id === 'flip')) { G_.sideNames = g.sideNames; G_.sideC = g.sideC; G_.sideN = g.sideN; G_.win = g.win; }
   if (g.id === 'rps') { G_.round = g.round; G_.rounds = g.rounds; G_.wins = g.wins; G_.done = g.hands?.size || 0; G_.res = g.res; G_.last = g.last; }
+  if (g.id === 'escape') { G_.sc = g.sc.name; G_.intro = g.sc.intro; G_.nl = g.sc.locks.length; G_.rooms = g.sc.locks.map(l => l.room);
+    if (g.prog) { G_.teams = g.sideN.map((n, s) => ({ n: g.sideNames[s], c: g.sideC[s], cnt: n, k: g.prog[s], ms: escTime(g, s), hints: g.hints[s].size, rank: g.fin.findIndex(x => x.s === s) + 1 })).filter(t => t.cnt); G_.order = g.order?.map(s => g.sideNames[s]); G_.elapsed = now() - g.t0; } }
   if (g.id === 'bak' && g.hits) { G_.t0 = g.t0; G_.pct = g.sideN.map((_, s) => bakPct(g, s)); G_.hits = g.hits; G_.top = [...g.ind].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([t, h]) => ({ n: r.players.get(t)?.name || '?', s: h })); }
   if (g.id === 'flip' && g.board) { G_.board = g.board.join(''); G_.cols = g.cols; G_.cnt = flipCount(g); }
   if (g.id === 'sync') { G_.sync = g.phase === 'rev' ? g.sync : undefined; if (g.phase === 'end') G_.syncRank = g.syncRank; }
   if (g.sideRank) G_.sideRank = true;
   if (g.id === 'cube' || g.id === 'match') { G_.round = g.round; G_.rounds = g.rounds; G_.last = g.last; G_.solved = g.order?.length || 0; G_.firsts = (g.order || []).slice(0, 8).map(t => r.players.get(t)?.name || '?'); G_.top = g.top;
     if (g.id === 'cube' && g.cubeT) { G_.target = g.cubeT.join(''); G_.start = g.cubeS.join(''); }
-    if (g.id === 'match' && g.puz) { G_.kind = g.puz.kind; G_.st = g.puz.st; G_.mn = g.puz.n; G_.mk = g.puz.k; G_.mk0 = g.puz.k0; G_.plv = g.puz.lv; if (g.phase === 'rev') G_.sol = g.puz.sol; } }
+    if (g.id === 'match' && g.puz) { G_.kind = g.puz.kind; G_.st = g.puz.st; G_.mn = g.puz.n; G_.mk = g.puz.k; G_.mk0 = g.puz.k0; G_.plv = g.puz.lv; if (g.phase === 'rev') G_.sol = g.puz.sol; if (g.hint && g.phase === 'go') G_.hint = [...g.puz.st].map((v, i) => v === '1' && g.puz.sol[i] === '0' ? 1 : 0).join(''); } }
   if (g.id === 'draw') { G_.exclude = g.exclude; G_.names = g.names; G_.di = g.i; G_.wname = g.phase === 'won' || g.phase === 'spin' ? g.wname : undefined; G_.pool = connected(r).filter(p => !(g.exclude && r.winners.has(p.token))).length; }
   v.game = G_; return v;
 }
@@ -596,6 +618,11 @@ function playerView(r, p) {
   if (g.id === 'react') { G_.round = g.round; G_.rounds = g.rounds; G_.mine = g.res?.get(p.token); G_.foul = g.fouls?.has(p.token); G_.best = g.best?.get(p.token); }
   if (g.side && (g.id === 'rps' || g.id === 'bak' || g.id === 'flip')) { const s = g.side.get(p.token); G_.side = s; G_.sideNames = g.sideNames; G_.sideC = g.sideC; G_.win = g.win; }
   if (g.id === 'rps') { G_.round = g.round; G_.rounds = g.rounds; G_.hand = g.hands?.get(p.token); if (g.res && G_.side !== undefined) { G_.teamHand = g.res.hand[G_.side]; G_.beat = g.res.beat[G_.side]; const mh = G_.teamHand; G_.lost = g.res.hand.filter((h, b) => b !== G_.side && h && mh && BEATS[h] === mh).length; } G_.wins = g.wins?.[G_.side]; }
+  if (g.id === 'escape') { G_.sc = g.sc.name; G_.intro = g.sc.intro; G_.nl = g.sc.locks.length;
+    if (g.prog) { const s = sideOf(r, g, p), k = g.prog[s], L = g.sc.locks[k]; G_.side = s; G_.sideNames = g.sideNames; G_.sideC = g.sideC; G_.k = k; G_.ms = escTime(g, s); G_.rank = g.fin.findIndex(x => x.s === s) + 1; G_.pen = g.pen[s];
+      if (L) { const mem = escMem(r, g, s); G_.room = L.room; G_.story = L.story; G_.type = L.type; G_.fmt = L.fmt; G_.mem = mem.length; G_.clues = escClues(L.clues, mem.indexOf(p.token), mem.length); G_.hint = g.hints[s].has(k) ? L.hint : null; G_.wrong = g.wrong[s]?.k === k ? { n: g.wrong[s].n, v: g.wrong[s].v, t: g.wrong[s].t } : null; }
+      if (k > 0) G_.last = { room: g.sc.locks[k - 1].room, by: g.solver.get(s + ':' + (k - 1)) };
+      if (g.phase === 'rev') { G_.place = g.order.indexOf(s) + 1; G_.win = g.win; } } }
   if (g.id === 'bak' && g.hits) { G_.t0 = g.t0; G_.pct = G_.side !== undefined ? bakPct(g, G_.side) : 0; G_.mine = g.ind.get(p.token) || 0; }
   if (g.id === 'flip' && g.board) { G_.board = g.board.join(''); G_.cols = g.cols; G_.mine = g.fl.get(p.token) || 0; }
   if ((g.id === 'cube' || g.id === 'match') && g.done) { G_.round = g.round; G_.rounds = g.rounds; G_.mine = g.done.get(p.token); G_.place = g.order.indexOf(p.token) + 1; G_.tries = g.tries.get(p.token) || 0;
@@ -642,6 +669,18 @@ ACT.bak = (r, p, m, emit) => { const g = r?.game; if (!p || g?.id !== 'bak' || g
   const t = Math.abs((+m?.t || 0) - now()) < 1500 ? +m.t : now(), x = bakX(g, t + BAK_FLY), lo = pw < 0.18, hi = false, off = a - x, hit = !lo && Math.abs(off) <= BAK_TOL;
   if (hit) { const was = bakPct(g, s); g.hits[s]++; g.ind.set(p.token, (g.ind.get(p.token) || 0) + 1); if (was < 100 && bakPct(g, s) >= 100) { g.opened.push(s); r.dirtyP = true; if (g.opened.length >= g.sideN.filter(x => x).length) setTimer(r, 1500, () => bakEnd(r)); } }
   emit('bakr', { hit, low: lo, high: hi, dir: hit || lo || hi ? 0 : Math.sign(off) }); markMe(r, p); };
+ACT.esc = (r, p, m, emit) => { const g = r?.game; if (!p || g?.id !== 'escape' || g.phase !== 'go') return;
+  const s = sideOf(r, g, p), L = g.sc.locks, k = g.prog[s]; if (k >= L.length) return;
+  if (m?.hint) { if (!g.hints[s].has(k)) { g.hints[s].add(k); g.pen[s] += ESC_PEN; r.dirtyP = true; r.dirtyLive = true; } return; }
+  if (+m?.k !== k || !limit(g, p.token, 1, 2)) return; // 다른 팀원이 먼저 풀었으면 무시
+  const v = String(m?.v ?? '').slice(0, 30); if (!norm(v)) return;
+  if (now() < g.cool[s]) { emit('escr', { ok: false, wait: true }); return; }
+  const ok = String(L[k].a).split('/').some(a => norm(a) === norm(v));
+  if (!ok) { g.cool[s] = now() + 2000; g.wrong[s] = { n: p.name, v, t: now(), k }; emit('escr', { ok: false }); r.dirtyP = true; return; }
+  g.prog[s]++; g.wrong[s] = null; g.solver.set(s + ':' + k, p.name); sideAward(r, g, s, 100); emit('escr', { ok: true });
+  if (g.prog[s] >= L.length) { const ms = now() - g.t0 + g.pen[s]; g.fin.push({ s, ms }); g.fin.sort((a, b) => a.ms - b.ms);
+    if (g.fin.length >= g.sideN.filter(x => x).length) setTimer(r, 2500, () => escEnd(r)); }
+  r.dirtyP = true; r.dirtyH = true; };
 ACT.flip = (r, p, i, emit) => { const g = r?.game; if (!p || g?.id !== 'flip' || g.phase !== 'go') return;
   i = +i; if (!(i >= 0 && i < g.board.length) || !limit(g, p.token, 1, 6)) return; const s = sideOf(r, g, p); if (g.board[i] === s) return;
   g.board[i] = s; g.fl.set(p.token, (g.fl.get(p.token) || 0) + 1); r.dirtyLive = true; if (!g.lastP || now() - g.lastP > 350) { g.lastP = now(); r.dirtyP = true; } };
@@ -692,6 +731,7 @@ function botTick(r) {
         if (g.phase === 'wait' && R() < 0.004) act(p, 'react', {});
         if (g.phase === 'go' && !g.res.has(p.token) && !g.fouls.has(p.token)) { const ms = once(p, 'rc' + g.round, () => Math.round(230 + R() * 350 * miss)); if (T - g.goAt >= ms) act(p, 'react', { ms }); } break;
       case 'rps': if (g.phase === 'go' && !g.hands.has(p.token) && R() < 0.15) act(p, 'rps', pick(['R', 'P', 'S'])); break;
+      case 'escape': if (g.phase === 'go' && g.prog) { const s = sideOf(r, g, p); if (!escMem(r, g, s).length && R() < 0.004 * sk) { const L = g.sc.locks[g.prog[s]]; if (L) act(p, 'esc', { k: g.prog[s], v: R() < 0.8 ? L.a.split('/')[0] : '0000' }); } } break;
       case 'bak': if (g.phase === 'go' && R() < 0.3) act(p, 'bak', { p: 0.15 + R() * 0.8, a: bakX(g, T + BAK_FLY) + (R() - 0.5) * 1.1 * miss, t: T }); break;
       case 'flip': if (g.phase === 'go' && R() < 0.7) { const s = sideOf(r, g, p), c = []; for (let i = 0; i < g.board.length; i++) if (g.board[i] !== s) c.push(i); if (c.length) act(p, 'flip', pick(c)); } break;
       case 'cube': if (g.phase === 'go' && !g.done.has(p.token)) { const at = once(p, 'cb' + g.round, () => R() < sk + 0.2 ? 6000 + R() * 25000 * miss : Infinity); if (T - g.t0 >= at) { const sol = once(p, 'cs' + g.round, () => cubeSolve(g.cubeS, g.cubeT)); if (sol) act(p, 'cube', sol); } } break;

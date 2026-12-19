@@ -233,13 +233,25 @@ label{display:grid;gap:6px;font-weight:700;font-size:14px}
 @keyframes ring{from{opacity:.9;transform:scale(1)}to{opacity:0;transform:scale(1.12)}}
 /* 성냥개비 */
 .mst{transition:transform .35s var(--spring)}.mst .w0{stroke:#b8823d;stroke-width:10;stroke-linecap:round}.mst .w1{stroke:#f2cf8c;stroke-width:4.5;stroke-linecap:round}.mst ellipse{fill:#d9412e;stroke:#9c2a1d;stroke-width:1.2}
-.mst.hi .w0{stroke:var(--sun);filter:drop-shadow(0 0 8px var(--sun))}.mst.hi .w1{stroke:#fff5c8}
+.mst.hi .w0{stroke:var(--sun);filter:drop-shadow(0 0 8px var(--sun))}.mst.hi .w1{stroke:#fff5c8}.mst.hint{animation:hintb 1s ease-in-out infinite}@keyframes hintb{50%{opacity:.35}}
 .task{font-size:clamp(22px,2.4vw,34px);font-weight:700;display:flex;align-items:center;gap:12px;flex-wrap:wrap;justify-content:center}
 .stat b{transition:color .3s}
 .card{transition:transform .25s var(--spring),background .25s,box-shadow .25s}.card:hover{box-shadow:0 14px 34px rgba(0,0,0,.3)}
 .ctrl .go{transition:transform .15s var(--ease),box-shadow .15s}
 @media(prefers-reduced-motion:reduce){.bakw{transform:none!important}}
 .bal .vs{transition:opacity .4s}.bal.rv .vs{opacity:0}
+
+/* 방탈출 */
+.timer.long span{font-size:22px}
+.roomline{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px;font-size:20px;font-weight:700}.roomline span{display:inline-flex;align-items:center;gap:8px;padding:8px 14px;border-radius:99px;background:rgba(255,255,255,.08)}.roomline b{display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--sun);color:#24104f;font-size:16px}.roomline i{font-style:normal;opacity:.5}
+.escb{display:grid;gap:14px;width:min(100%,1200px)}
+.escrow{display:grid;grid-template-columns:200px 1fr 320px;align-items:center;gap:20px;padding:14px 20px;border-radius:18px;background:rgba(255,255,255,.05);border:2px solid color-mix(in srgb,var(--c) 45%,transparent);transition:background .4s}
+.escrow.done{background:color-mix(in srgb,var(--c) 22%,transparent);animation:popin .5s var(--spring)}
+.escrow .tn{font:700 30px var(--disp);color:var(--c);display:flex;flex-direction:column;line-height:1.1}.escrow .tn small{font-size:16px;font-weight:500;color:var(--mute);font-family:inherit}
+.doors{display:flex;gap:10px}.doors i{font-style:normal;flex:1;max-width:90px;height:64px;display:grid;place-items:center;font-size:30px;border-radius:12px;background:rgba(255,255,255,.06);filter:grayscale(1);opacity:.45;transition:all .4s var(--spring)}
+.doors i.open{background:color-mix(in srgb,var(--c) 70%,#fff);filter:none;opacity:1}.doors i.now{opacity:1;filter:none;box-shadow:0 0 0 3px var(--c);animation:doorp 1.4s ease-in-out infinite}
+@keyframes doorp{50%{transform:translateY(-4px)}}
+.escrow .st{font-size:22px;font-weight:700;display:flex;flex-direction:column;gap:2px}.escrow .st b{color:var(--sun)}.escrow .st small{font-size:15px;color:var(--mute);font-weight:500}
 </style>
 </head>
 <body>

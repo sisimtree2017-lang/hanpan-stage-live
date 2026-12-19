@@ -27,12 +27,13 @@ const GAMES = [
   { id: 'math', k: '퀴즈', n: '스피드 암산 배틀', d: '덧셈·뺄셈·곱셈·나눗셈 4지선다 7문제. 빨리 맞힐수록 고득점, 연속 정답 보너스.', tm: [6, 10, 15], q: 1, lv: 1 },
   { id: 'bal', k: '마음', n: '밸런스 투표', d: '실시간으로 갈리는 여론. 소수파에게 보너스 점수.', tm: [8, 12, 20], q: 1 },
   { id: 'sync', k: '마음', n: '팀 싱크 밸런스', d: '양자택일 5문제. 우리 팀 다수와 같은 답을 고르면 득점, 마음이 가장 잘 맞는 팀이 승리.', tm: [5, 7, 10], q: 1 },
+  { id: 'escape', k: '마음', n: '방탈출 팀 미션', d: '팀원마다 휴대폰에 다른 쪽지가 뜬다. 서로 말로 알려 주며 단서를 모아 자물쇠 5개를 먼저 여는 팀이 탈출! 막히면 힌트(+30초).', tm: [420, 600, 900], side: 1 },
   { id: 'liar', k: '마음', n: '라이어 찾기', d: '무대에 뽑힌 사람 중 한 명만 제시어를 모른다. 차례대로 한 마디씩 설명하고 객석이 투표. 지목된 라이어는 제시어를 맞히면 역전!' },
   { id: 'cube', k: '퍼즐', n: '큐브 맞추기', d: '3×3 판의 가로·세로 줄을 밀어서 큰 화면의 목표 무늬와 똑같이. 3라운드, 점점 어려워져요.', tm: [45, 60, 90], lv: 1 },
   { id: 'match', k: '퍼즐', n: '성냥개비 옮기기', d: '수식: 성냥 하나만 옮겨 맞는 식으로. 모양: 정해진 개수만 옮겨 정사각형 만들기. 3라운드, 먼저 푼 순서대로.', tm: [30, 45, 60], lv: 1 },
   { id: 'ten', k: '감각', n: '골든 타임 10.00', d: '3초 뒤 시계가 사라진다. 감으로 정확히 10.00초에 멈춰라. 3라운드, 팀 평균 오차로 팀전.' },
   { id: 'react', k: '감각', n: '반응속도 대결', d: '초록불이 켜지는 순간 터치. 부정출발은 실격.' },
-  { id: 'draw', k: '이벤트', n: '럭키 넘버 드럼', d: '접속자 중 무작위 추첨. 이름이 돌다 멈추면 당첨자 휴대폰에 알림이 뜬다.' },
+  { id: 'draw', k: '이벤트', n: '럭키 드로우', d: '접속자 중 무작위 추첨. 이름이 돌다 멈추면 당첨자 휴대폰에 알림이 뜬다.' },
 ];
 /* 큐브·성냥개비 그림 (참가자 화면과 같은 모양) */
 const CUBEC = ['#ff4f7b', '#ffd23f', '#2fe0a8', '#38b6ff'];
@@ -71,6 +72,7 @@ const musicFor = s => !s ? 'lobby' : s.game && PLAYING.includes(s.game.phase) ? 
 function liveFx(a, b) {
   const x = a?.game, y = b.game; if (!x || !y || x.id !== y.id || y.phase !== 'go' && y.phase !== 'q') return;
   const sum = v => (v || []).reduce((s, n) => s + (+n || 0), 0);
+  if (y.id === 'escape' && y.teams) y.teams.forEach((t, i) => { const o = x.teams?.[i]; if (o && t.k > o.k) { if (t.ms != null) { SFX.boom(); confetti(160, TC(t.c)); } else SFX.pop(); } });
   if (y.id === 'bak') { if (sum(y.hits) > sum(x.hits)) SFX.pop(); (y.hits || []).forEach((h, i) => { if (h > (x.hits?.[i] || 0)) bakShake(i); }); (y.pct || []).forEach((p, i) => { if (p >= 100 && (x.pct?.[i] || 0) < 100) { SFX.boom(); confetti(140, TC(y.sideC?.[i])); } }); }
   if (y.id === 'flip' && y.board !== x.board) SFX.blip();
   if (y.id === 'tug' && sum(y.pull) > sum(x.pull)) SFX.pull();
@@ -127,7 +129,7 @@ function timerLoop() {
   const el = $('#tm');
   if (el && S?.game?.endsAt) {
     const total = +el.dataset.total || 1, left = Math.max(0, (S.game.endsAt - (Date.now() + offset)) / 1000), sec = Math.ceil(left);
-    el.querySelector('span').textContent = sec; el.querySelector('#tmc').setAttribute('stroke-dashoffset', 238.8 * (1 - left / total));
+    el.querySelector('span').textContent = sec >= 100 ? Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0') : sec; el.classList.toggle('long', sec >= 100); el.querySelector('#tmc').setAttribute('stroke-dashoffset', 238.8 * (1 - left / total));
     el.classList.toggle('warn', sec <= 5 && left > 0);
     if (sec !== lastTick) { if (sec <= 5 && sec > 0 && lastTick !== -1) SFX.tick(); if (sec === 0 && lastTick > 0) SFX.end(); lastTick = sec; }
   }
@@ -212,7 +214,7 @@ function primary(g) {
   const M = {
     q: { q: g.id === 'bal' || g.id === 'sync' ? '결과 공개' : '정답 공개', rev: last ? '게임 결과' : '다음 문제' },
     rps: { intro: '1라운드 시작', go: '라운드 마감', rev: nextR },
-    bak: { intro: '시작!', go: '경기 종료', rev: '게임 결과' },
+    bak: { intro: '시작!', go: '경기 종료', rev: '게임 결과' }, escape: { intro: '탈출 시작!', go: '여기서 끝내기', rev: '최종 결과' },
     cube: { intro: '1라운드 시작', go: '라운드 마감', rev: nextR },
     match: { intro: '1라운드 시작', go: '라운드 마감', rev: nextR }, flip: { intro: '시작!', go: '경기 종료', rev: '게임 결과' },
     liar: { show: g.turn < 0 ? '설명 시작' : g.turn + 1 >= g.turns ? '투표 시작' : '다음 사람', vote: '투표 마감', guess: '결과 공개', rev: '한 판 더' },
@@ -266,6 +268,14 @@ function stage(g) {
       else { const rs = g.res || { hand: [], cnt: [], beat: [] }, mx = Math.max(...(rs.beat || [0]));
         body = `<div class="callout">가위! 바위! 보!</div><div class="sides rpsrev">${g.sideNames.map((n, i) => { const c = rs.cnt[i] || { R: 0, P: 0, S: 0 }, h = rs.hand[i], w = mx > 0 && rs.beat[i] === mx; return `<div class="sd${w ? ' win' : ''}" style="--c:${TC(g.sideC[i])}"><h3>${esc(n)}</h3><div class="hand"><span class="fist">✊</span><span class="real">${h ? HANDS[h] : '–'}</span></div><b class="late">${h ? HN[h] : '안 냄'}</b><small class="late">바위 ${c.R} · 가위 ${c.S} · 보 ${c.P}</small><span class="pill late">이번 ${rs.beat[i] || 0}승 · 누적 ${g.wins[i]}승</span></div>`; }).join('')}</div>`; }
       break; }
+    case 'escape': {
+      const L = g.nl || 5, doors = (k, done, c) => `<div class="doors" style="--c:${c}">${Array.from({ length: L }, (_, i) => `<i class="${i < k ? 'open' : i === k && !done ? 'now' : ''}">${i < k ? '🔓' : '🔒'}</i>`).join('')}</div>`;
+      if (g.phase === 'intro') body = `<div class="hint">방탈출 · ${esc(g.sc)}</div><div class="q" style="font-size:clamp(28px,3.4vw,52px)">${esc(g.intro)}</div>${rule(`${sideNote()} 팀원마다 휴대폰에 <b>서로 다른 쪽지</b>가 떠요. 내 쪽지를 소리 내어 알려 주고, 단서를 모아 자물쇠 번호를 찾으면 아무나 입력! 자물쇠 ${L}개를 먼저 다 연 팀이 탈출합니다. 막히면 휴대폰의 힌트 버튼(+30초).`)}<div class="roomline">${(g.rooms || []).map((n, i) => `<span><b>${i + 1}</b>${esc(n)}</span>`).join('<i>›</i>')}</div>`;
+      else if (g.phase === 'count') body = countView(g) + sidePills(g);
+      else { const ts = (g.teams || []).slice(); if (g.phase === 'rev' && g.order) ts.sort((a, b) => g.order.indexOf(a.n) - g.order.indexOf(b.n));
+        body = `${g.phase === 'rev' ? `<div class="q">${ts[0] && ts[0].ms != null ? esc(ts[0].n) + ' 탈출 1등!' : '아무도 탈출하지 못했어요'}</div>` : `<div class="hint">방탈출 · ${esc(g.sc)}</div>`}<div class="escb">${ts.map(t => { const c = TC(t.c), done = t.ms != null;
+          return `<div class="escrow${done ? ' done' : ''}" style="--c:${c}"><span class="tn">${esc(t.n)}<small>${t.cnt}명</small></span>${doors(t.k, done, c)}<span class="st">${done ? `<span style="white-space:nowrap">탈출! <b>${(t.ms / 60000 | 0)}분 ${String(Math.round(t.ms / 1000) % 60).padStart(2, '0')}초</b>${t.rank ? ` · ${t.rank}등` : ''}</span>` : t.k < L ? `${t.k + 1}. ${esc(g.rooms?.[t.k] || '')}` : ''}${t.hints ? `<small>힌트 ${t.hints}번 (+${t.hints * 30}초)</small>` : ''}</span></div>`; }).join('')}</div>`; }
+      break; }
     case 'bak': {
       if (g.phase === 'intro') body = `<div class="q">하늘 박 터뜨리기</div>${rule(`${sideNote()} 휴대폰 위쪽에서 박이 좌우로 흔들려요. 박이 <b>날아갈 쪽</b>을 보고 아래 오재미를 위로 휙 쓸어 올리세요. 맞힐 때마다 우리 팀 박에 금이 가고, 가장 먼저 100%를 채운 팀의 박이 터집니다!`)}<div class="bakrow">${[0, 1].map(i => bakHTML(i, 0, i ? 'var(--hot)' : 'var(--sky)')).join('')}</div>`;
       else if (g.phase === 'count') body = countView(g) + sidePills(g);
@@ -280,9 +290,10 @@ function stage(g) {
       info = g.round ? `${g.round} / ${g.rounds} 라운드` : '';
       if (g.phase === 'intro') body = g.id === 'cube' ? `<div class="q">큐브 맞추기</div>${rule('휴대폰의 3×3 판에서 ▶ 버튼은 가로줄을, ▼ 버튼은 세로줄을 한 칸씩 밀어요. 큰 화면의 목표 무늬와 똑같이 만들면 끝! 먼저 맞춘 순서대로 점수, 3라운드.')}${cubeGrid('012312030', 'mid')}`
         : `<div class="q">성냥개비 옮기기</div>${rule('휴대폰에서 성냥개비를 눌러 집고, 놓을 자리를 누르세요. <b>수식</b>: 한 개만 옮겨 맞는 식 만들기. <b>모양</b>: 정해진 개수만 옮겨 정사각형 개수 맞추기. 라운드마다 조금씩 어려워져요.')}${eqSVG('0110000011111101101101'.padEnd(22, '0'))}`;
-      else if (g.phase === 'go') body = (g.id === 'cube' ? `<div class="mute" style="font-size:22px">목표 무늬</div>${cubeGrid(g.target || '', 'big')}` : `<div class="task">${matchTask(g)} <span class="pill">${['', '쉬움', '보통', '어려움'][g.plv] || ''}</span></div>${g.kind === 'shape' ? `<p class="mute" style="margin:0;font-size:18px">지금 정사각형 ${g.mk0}개 · 남는 성냥 없이 모두 정사각형의 변이 되어야 해요</p>` : ''}${matchPic(g, g.st || '')}`)
+      else if (g.phase === 'go') body = (g.id === 'cube' ? `<div class="mute" style="font-size:22px">목표 무늬</div>${cubeGrid(g.target || '', 'big')}` : `<div class="task">${matchTask(g)}${g.hint ? ' <span class="pill gold">💡 깜빡이는 성냥을 옮겨 보세요</span>' : ''} <span class="pill">${['', '쉬움', '보통', '어려움'][g.plv] || ''}</span></div>${g.kind === 'shape' ? `<p class="mute" style="margin:0;font-size:18px">지금 정사각형 ${g.mk0}개 · 남는 성냥 없이 모두 정사각형의 변이 되어야 해요</p>` : ''}${g.hint ? matchPic(g, g.st || '', [...g.hint].map(v => v === '1')).replace(/mst hi/g, 'mst hint') : matchPic(g, g.st || '')}`)
         + `<div class="stat"><div><b>${g.solved}</b><small>/ ${S.on}명 성공</small></div></div><div class="row firsts">${(g.firsts || []).map((n, i) => `<span class="pill${i < 3 ? ' gold' : ''}">${i + 1}. ${esc(n)}</span>`).join('')}</div>`;
-      else { let ans = ''; if (g.id === 'match' && g.sol) { const hi = [...g.sol].map((v, i) => v !== g.st[i]); ans = `<div class="mute" style="font-size:22px">정답 예시 · 빛나는 성냥이 옮긴 자리</div>${matchPic(g, g.sol, hi, g.st)}`; } else if (g.id === 'cube') ans = cubeGrid(g.target || '', 'mid');
+      if (g.id === 'match' && g.phase === 'go' && !g.hint) extra = `<button class="ghost" data-a="hint">💡 힌트 보여 주기</button>`;
+      if (g.phase !== 'intro' && g.phase !== 'go') { let ans = ''; if (g.id === 'match' && g.sol) { const hi = [...g.sol].map((v, i) => v !== g.st[i]); ans = `<div class="mute" style="font-size:22px">정답 예시 · 빛나는 성냥이 옮긴 자리</div>${matchPic(g, g.sol, hi, g.st)}`; } else if (g.id === 'cube') ans = cubeGrid(g.target || '', 'mid');
         body = `<div class="q" style="font-size:clamp(26px,3vw,44px)">${g.round}라운드 · ${g.solved}명 성공</div>${ans}${rankList(g.top, x => (x.ms / 1000).toFixed(1) + '초')}`; }
       break; }
     case 'liar': {
@@ -347,7 +358,7 @@ function stage(g) {
     body = `<div class="q">팀 싱크 밸런스 결과</div><div class="sync">${g.syncRank.map((x, k) => `<div class="sy" style="--c:${TC(S.teamMode ? x.i : 1)}"><b>${k + 1}위 ${S.teamMode ? esc(S.teamNames[x.i]) : '전체'}</b><div class="sb"><i style="width:${x.v}%"></i></div><span>평균 싱크 ${x.v}%</span></div>`).join('')}</div>${S.teamMode ? '<p class="mute" style="font-size:20px">1위 팀 전원 +300점</p>' : ''}${rankList(g.rank, x => '+' + x.s)}`;
   } else if (g.phase === 'end') {
     info = '';
-    body = `<div class="q">${esc(g.name)} 결과</div>${g.sideRank ? '<p class="mute" style="font-size:20px">팀 순위 · 이긴 팀 전원 +300점</p>' : ''}${g.id === 'ox' ? `<div class="stat"><div><b>${g.alive}</b><small>명 최후 생존 · 각 +500점</small></div></div><div class="row" style="justify-content:center;max-width:1100px">${(g.survivors || []).map(n => `<span class="chip">${esc(n)}</span>`).join('')}</div>` : ''}${rankList(g.rank, x => typeof x.s === 'number' ? '+' + x.s : x.s)}`;
+    body = `<div class="q">${esc(g.name)} 결과</div>${g.sideRank ? `<p class="mute" style="font-size:20px">${g.id === 'escape' ? '탈출 순위 · 자물쇠 하나에 팀 전원 +100, 탈출 1등 팀 +1000점' : '팀 순위 · 이긴 팀 전원 +300점'}</p>` : ''}${g.id === 'ox' ? `<div class="stat"><div><b>${g.alive}</b><small>명 최후 생존 · 각 +500점</small></div></div><div class="row" style="justify-content:center;max-width:1100px">${(g.survivors || []).map(n => `<span class="chip">${esc(n)}</span>`).join('')}</div>` : ''}${rankList(g.rank, x => typeof x.s === 'number' ? '+' + x.s : x.s)}`;
   }
   const pr = primary(g), k = [g.id, g.phase, g.i, g.round || 0].join('-');
   return `<section class="stg" data-k="${k}"><div class="bar"><button class="ghost" data-a="end">← 게임 목록</button><h2>${esc(g.name)}</h2>${lvPill(g)}${info ? `<span class="pill">${info}</span>` : ''}${tm}</div>
@@ -377,7 +388,7 @@ function slotBind() {
   reelRAF = requestAnimationFrame(step);
 }
 /* 하늘 박: 팀마다 하나씩 매달려 같은 박자로 흔들림. 명중하면 흔들리고 금이 감 */
-const bakSwing = t0 => Math.sin(2 * Math.PI * ((Date.now() + offset) - t0) / 2600);
+const bakSwing = t0 => Math.sin(2 * Math.PI * ((Date.now() + offset) - t0) / 3400);
 function bakHTML(i, pc, col, t0 = 0) {
   const crack = `<svg class="crk" viewBox="0 0 100 100"><path d="M50 4 L44 26 L54 40 L46 58" style="opacity:${pc >= 25 ? 1 : 0}"/><path d="M54 40 L68 50 L64 66" style="opacity:${pc >= 50 ? 1 : 0}"/><path d="M46 58 L32 70 L38 88" style="opacity:${pc >= 75 ? 1 : 0}"/></svg>`;
   return `<div class="bakw${t0 ? ' sw' : ''}" data-anim data-t0="${t0}" data-bi="${i}" style="--c:${col}"><i class="rp"></i><div class="bk${pc >= 100 ? ' open' : ''}"><i class="h1"></i><i class="h2"></i>${crack}<span class="ban">축 승리!</span></div></div>`;
@@ -416,14 +427,15 @@ function setup(id) {
   ${id === 'liar' ? `<div class="tmsel"><span class="mute">방식</span><button type="button" data-lm="basic" class="on">기본<small>라이어는 단어 모름</small></button><button type="button" data-lm="fool">바보 라이어<small>라이어도 비슷한 단어 받음</small></button></div>
   <div class="tmsel"><span class="mute">무대 인원</span>${[3, 4, 5, 6].map(n => `<button type="button" data-ls="${n}" class="${n === 4 ? 'on' : ''}">${n}명</button>`).join('')}</div>
   <div class="tmsel"><span class="mute">설명</span>${[1, 2, 3].map(n => `<button type="button" data-ll="${n}" class="${n === 2 ? 'on' : ''}">${n}바퀴</button>`).join('')}</div>` : ''}
+  ${id === 'escape' ? `<div class="tmsel"><span class="mute">이야기</span>${[['office', '사라진 퇴근 시간', '사무실에 갇힌 야근 팀'], ['lab', '수상한 연구소', '정전된 연구소 탈출']].map(([k, t, d], i) => `<button type="button" data-sc="${k}" class="${i ? '' : 'on'}">${t}<small>${d}</small></button>`).join('')}</div>` : ''}
   ${id === 'match' ? `<div class="tmsel kind"><span class="mute">문제 종류</span>${[['mix', '섞어서', '수식+모양'], ['eq', '수식', '식 맞추기'], ['shape', '모양', '정사각형 만들기']].map(([k, t, d], i) => `<button type="button" data-kind="${k}" class="${i ? '' : 'on'}">${t}<small>${d}</small></button>`).join('')}</div>` : ''}
-  ${g.tm ? `<div class="tmsel"><span class="mute">${tmTxt}</span>${['짧게', '보통', '길게'].map((t, k) => `<button type="button" data-tm="${k}" class="${k === 1 ? 'on' : ''}">${t}<small>${g.tm[k]}초</small></button>`).join('')}</div>` : ''}
+  ${g.tm ? `<div class="tmsel"><span class="mute">${tmTxt}</span>${['짧게', '보통', '길게'].map((t, k) => `<button type="button" data-tm="${k}" class="${k === 1 ? 'on' : ''}">${t}<small>${g.tm[k] >= 120 ? g.tm[k] / 60 + '분' : g.tm[k] + '초'}</small></button>`).join('')}</div>` : ''}
   <div class="row" style="justify-content:flex-end;gap:10px;margin-top:6px"><button type="button" class="ghost" data-x>취소</button><button class="pri" value="go" style="min-height:58px;font-size:22px;padding:0 34px">게임 시작</button></div></form>`;
-  let kind = 'mix', lv = 2, lm = 'basic', ls = 4, ll = 2; const sel = (attr, set) => dS.querySelectorAll(`[${attr}]`).forEach(b => b.onclick = () => { set(b.getAttribute(attr)); dS.querySelectorAll(`[${attr}]`).forEach(x => x.classList.toggle('on', x === b)); });
-  sel('data-kind', v => kind = v); sel('data-lv', v => lv = +v); sel('data-lm', v => lm = v); sel('data-ls', v => ls = +v); sel('data-ll', v => ll = +v);
+  let kind = 'mix', lv = 2, lm = 'basic', ls = 4, ll = 2, sc = 'office'; const sel = (attr, set) => dS.querySelectorAll(`[${attr}]`).forEach(b => b.onclick = () => { set(b.getAttribute(attr)); dS.querySelectorAll(`[${attr}]`).forEach(x => x.classList.toggle('on', x === b)); });
+  sel('data-kind', v => kind = v); sel('data-lv', v => lv = +v); sel('data-lm', v => lm = v); sel('data-ls', v => ls = +v); sel('data-ll', v => ll = +v); sel('data-sc', v => sc = v);
   dS.querySelectorAll('[data-tm]').forEach(b => b.onclick = () => { pick = +b.dataset.tm; dS.querySelectorAll('[data-tm]').forEach(x => x.classList.toggle('on', x === b)); });
   dS.querySelector('[data-x]').onclick = () => dS.close();
-  dS.querySelector('form').onsubmit = async e => { e.preventDefault(); dS.close(); await send('start', { game: id, opt: { ...(g.tm ? { sec: g.tm[pick] } : {}), ...(id === 'match' ? { kind } : {}), ...(g.lv ? { lv } : {}), ...(id === 'liar' ? { mode: lm, stage: ls, laps: ll } : {}) } }); view = 'main'; };
+  dS.querySelector('form').onsubmit = async e => { e.preventDefault(); dS.close(); await send('start', { game: id, opt: { ...(g.tm ? { sec: g.tm[pick] } : {}), ...(id === 'match' ? { kind } : {}), ...(g.lv ? { lv } : {}), ...(id === 'liar' ? { mode: lm, stage: ls, laps: ll } : {}), ...(id === 'escape' ? { sc } : {}) } }); view = 'main'; };
   dS.showModal(); dS.querySelector('.pri').focus();
 }
 

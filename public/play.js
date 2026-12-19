@@ -45,14 +45,15 @@ sock.on('p', s => {
   $('#top').hidden = false; $('#tname').textContent = s.name; $('#tscore').textContent = s.score.toLocaleString() + '점'; $('#trank').textContent = s.score > 0 ? `${s.rank}위 / ${s.total}명` : `${s.on}명 참가 중`;
   $('#tdot').style.setProperty('--c', s.team ? TC(s.team.i) : 'var(--sun)'); $('#tdot').hidden = !s.team;
   const g = s.game;
-  const my = g ? JSON.stringify([g.my, g.myVote, g.thrown, LIVE_IDS.includes(g.id) ? 0 : g.mine, g.foul, g.won, g.alive, g.place, g.side, g.hand, g.speaker, g.guessed]) : '';
+  const my = g ? JSON.stringify([g.my, g.myVote, g.thrown, LIVE_IDS.includes(g.id) ? 0 : g.mine, g.foul, g.won, g.alive, g.place, g.side, g.hand, g.speaker, g.guessed, g.k, g.hint ? 1 : 0, g.wrong?.t, g.ms, g.mem, g.clues?.join('|')]) : '';
   const k = g ? [g.id, g.phase, g.i, g.round, my].join('|') : 'lobby' + (s.team ? s.team.i : '');
   if (k !== key) { key = k; render(prev); } else live();
 });
 const left = () => P?.game?.endsAt ? Math.max(0, Math.ceil((P.game.endsAt - (Date.now() + offset)) / 1000)) : 0;
-setInterval(() => { const t = $('#left'); if (t) t.textContent = left() + '초'; }, 250);
+const leftTxt = () => { const l = left(); return l >= 100 ? Math.floor(l / 60) + ':' + String(l % 60).padStart(2, '0') : l + '초'; };
+setInterval(() => { const t = $('#left'); if (t) t.textContent = leftTxt(); }, 250);
 const head = (t, sub) => `<div class="card center" style="gap:4px;padding:14px">${sub ? `<div class="note">${sub}</div>` : ''}<div class="mid">${t}</div></div>`;
-const timerPill = () => `<span class="pill" id="left">${left()}초</span>`;
+const timerPill = () => `<span class="pill" id="left">${leftTxt()}</span>`;
 const waitCard = (t, sub) => `<div class="res wait"><div class="em">📺</div><div class="w">${t}</div>${sub ? `<p>${sub}</p>` : ''}<div class="tag">큰 화면을 함께 봐 주세요</div></div>`;
 
 const LIVE_IDS = ['bak', 'flip'];
@@ -243,20 +244,22 @@ R.rps = g => {
 };
 let bakShot = null; // 던진 오재미: 날아가는 동안 결과가 와도 착지 후에 보여 줌
 R.bak = g => {
-  if (g.phase === 'intro' || g.phase === 'count') return sideIntro(g, '하늘 박 터뜨리기', '박이 좌우로 흔들려요. 박이 지나갈 쪽을 보고 위로 휙! 너무 살살 던지면 닿지 않아요');
+  if (g.phase === 'intro' || g.phase === 'count') return sideIntro(g, '하늘 박 터뜨리기', '손가락을 대고 위로 끌면 오재미가 갈 곳에 빨간 점이 떠요. 흔들리는 박이 점에 오는 순간 휙! 너무 살살 던지면 닿지 않아요');
   if (g.phase === 'rev') return sideResult(g, `<p style="margin:0">내 명중 ${g.mine}번</p>`);
   app.innerHTML = `<div class="gbar"><span class="gname">${esc(g.name)}</span><span class="pill" style="background:${sideCol(g)};color:#111">${sideName(g)}</span>${timerPill()}</div>
   <div class="card" style="padding:12px 14px;gap:6px"><div class="row" style="justify-content:space-between"><span class="note">우리 팀 박 게이지</span><b id="bpt">${g.pct}%</b></div><div class="prog"><i id="bp" style="width:${g.pct}%;background:${sideCol(g)}"></i></div></div>
-  <div class="bakzone" id="tz"><i class="beam"></i><div class="pend" id="pd"><i class="rope"></i><div class="bakb" id="bk" style="--c:${sideCol(g)};--f:${g.pct}%"></div></div><i class="aim" id="aim"></i><div class="bag" id="sb"></div><p id="bf">박을 노리고 위로 휙! · 내 명중 <b id="bm">${g.mine}</b></p></div>`;
+  <div class="bakzone" id="tz"><i class="beam"></i><div class="pend" id="pd"><i class="rope"></i><div class="bakb" id="bk" style="--c:${sideCol(g)};--f:${g.pct}%"></div></div><i class="aim" id="aim"></i><div class="bag" id="sb"></div><p id="bf">위로 끌어 빨간 점을 박에 맞추고 휙! · 내 명중 <b id="bm">${g.mine}</b></p></div>`;
   const z = $('#tz'), sb = $('#sb'), bk = $('#bk'), pd = $('#pd'), aim = $('#aim'); let st = null, pts = [];
-  const AMP = 0.36, bx = t => Math.sin(2 * Math.PI * (t - (g.t0 || 0)) / 2600);
+  const AMP = 0.36, bx = t => Math.sin(2 * Math.PI * (t - (g.t0 || 0)) / 3400);
   const zw = () => z.clientWidth, L = () => Math.max(150, AMP * zw() * 1.3);
   pd.style.height = L() + 'px';
-  const swing = () => { const s = Math.max(-1, Math.min(1, AMP * zw() * bx(Date.now() + offset) / L())); pd.style.transform = `rotate(${-Math.asin(s) * 180 / Math.PI}deg)`; };
+  const swing = () => { const s = Math.max(-1, Math.min(1, AMP * zw() * bx(Date.now() + offset) / (L() + 38))); pd.style.transform = `rotate(${-Math.asin(s) * 180 / Math.PI}deg)`; };
   swing(); loops.push(setInterval(swing, 30));
   z.addEventListener('pointerdown', e => { if (bakShot) return; e.preventDefault(); st = { x: e.clientX, y: e.clientY, t: performance.now() }; pts = [st]; z.setPointerCapture?.(e.pointerId); });
   z.addEventListener('pointermove', e => { if (!st) return; pts.push({ x: e.clientX, y: e.clientY, t: performance.now() }); const dx = e.clientX - st.x, dy = Math.min(0, e.clientY - st.y);
-    sb.style.transform = `translate(${dx}px,${dy}px)`; const len = Math.hypot(dx, dy); aim.style.opacity = len > 20 ? '1' : '0'; aim.style.height = Math.min(260, len * 2.2) + 'px'; aim.style.transform = `translate(${dx}px,${dy}px) rotate(${Math.atan2(dx, -dy) * 180 / Math.PI}deg)`; });
+    sb.style.transform = `translate(${dx}px,${dy}px)`; // 이 방향으로 던지면 박 높이 어디로 가는지 점으로 미리 보여 줌
+    const sr = sb.getBoundingClientRect(), kr = bk.getBoundingClientRect(), zr = z.getBoundingClientRect(), up = (sr.top + sr.height / 2) - (kr.top + kr.height / 2);
+    if (-dy > 18) { aim.style.opacity = '1'; aim.style.left = (zr.width / 2 + dx / -dy * up) + 'px'; aim.style.top = (kr.top - zr.top + kr.height / 2) + 'px'; } else aim.style.opacity = '0'; });
   const reset = () => { sb.getAnimations?.().forEach(a => a.cancel()); sb.style.transform = ''; sb.style.opacity = '1'; };
   z.addEventListener('pointerup', e => {
     if (!st) return; aim.style.opacity = '0'; const b = { x: e.clientX, y: e.clientY, t: performance.now() }, sw = swipe(pts, b); st = null;
@@ -267,7 +270,7 @@ R.bak = g => {
     sock.emit('bak', { p: sw.power, a, t: Date.now() + offset }); buzz(20);
     bakShot = { res: null, landed: false, tx, ty };
     if (!sb.animate) { bakShot.landed = true; return; }
-    sb.animate([{ transform: `translate(${sw.dx}px,${Math.min(0, -sw.dy)}px) scale(1)` }, { transform: `translate(${tx * .55}px,${-ty * .7 - 30}px) scale(.75) rotate(200deg)` }, { transform: `translate(${tx}px,${-ty}px) scale(.5) rotate(400deg)` }], { duration: 380, easing: 'cubic-bezier(.3,.7,.5,1)', fill: 'forwards' }).onfinish = () => { if (bakShot) { bakShot.landed = true; bakLand(); } };
+    sb.animate([{ transform: `translate(${sw.dx}px,${Math.min(0, -sw.dy)}px) scale(1)` }, { transform: `translate(${tx * .55}px,${-ty * .7 - 30}px) scale(.75) rotate(200deg)` }, { transform: `translate(${tx}px,${-ty}px) scale(.5) rotate(400deg)` }], { duration: 220, easing: 'cubic-bezier(.3,.7,.5,1)', fill: 'forwards' }).onfinish = () => { if (bakShot) { bakShot.landed = true; bakLand(); } };
   });
   bakLand = () => {
     const s = bakShot; if (!s || !s.landed || !s.res) return; bakShot = null; const m = s.res, f = $('#bf');
@@ -293,6 +296,28 @@ R.flip = g => {
   <div class="fboard" style="grid-template-columns:repeat(${g.cols},1fr)">${[...(g.board || '')].map((v, i) => `<button class="ft" data-i="${i}" style="background:${TC(g.sideC[+v])}"></button>`).join('')}</div><p class="note" style="text-align:center;margin:0">뒤집은 칸 <b id="fm">${g.mine}</b>개</p>`;
   app.querySelector('.fboard').addEventListener('pointerdown', e => { const t = e.target.closest('.ft'); if (!t) return; e.preventDefault(); t.style.background = sideCol(g); t.dataset.t = Date.now(); buzz(5); sock.emit('flip', +t.dataset.i); });
 };
+// 방탈출: 내 쪽지 + 자물쇠 입력
+R.escape = g => {
+  if (g.phase === 'intro' || g.phase === 'count') return sideIntro(g, '방탈출 · ' + g.sc, g.phase === 'count' ? '곧 첫 번째 방이 열려요' : '팀원마다 휴대폰에 다른 쪽지가 떠요. 내 쪽지를 소리 내어 알려 주고, 모은 단서로 자물쇠를 여세요!');
+  const sec = ms => `${Math.floor(ms / 60000)}분 ${String(Math.round(ms / 1000) % 60).padStart(2, '0')}초`;
+  if (g.phase === 'rev') { const won = (g.win || []).includes(g.side); buzzOnce('escw', won ? WIN_B : OK_B);
+    app.innerHTML = `<div class="res ${g.ms != null ? 'good' : 'none'}"><div class="em">${g.ms != null ? (won ? '🏆' : '🚪') : '🔒'}</div><div class="w">${g.ms != null ? `${g.place}등 탈출` : '탈출 실패'}</div><div class="ans">${sideName(g)} · ${g.ms != null ? sec(g.ms) : `자물쇠 ${g.k} / ${g.nl}개`}</div><p>${g.ms != null ? (won ? '가장 먼저 탈출했어요!' : '팀워크로 탈출 성공!') : '다음엔 꼭 탈출해요!'}</p></div>`; return; }
+  if (g.ms != null) { buzzOnce('escf', WIN_B); app.innerHTML = `<div class="res good"><div class="em">🎉</div><div class="w">탈출 성공!</div><div class="ans">${sideName(g)} · ${g.rank}등 · ${sec(g.ms)}${g.pen ? ` (힌트 +${g.pen / 1000}초 포함)` : ''}</div><p>다른 팀을 기다리는 중 · 큰 화면을 봐 주세요</p></div>`; return; }
+  const old = $('#ei'), keep = old ? old.value : '', foc = document.activeElement === old;
+  const fresh = g.wrong && Date.now() + offset - g.wrong.t < 6000;
+  app.innerHTML = `<div class="gbar"><span class="gname">${esc(g.sc)}</span><span class="pill" style="background:${sideCol(g)};color:#111">${sideName(g)} · 🔒 ${g.k + 1}/${g.nl}</span>${timerPill()}</div>
+  <div class="card escroom"><div class="note">${g.k + 1}번째 방${g.last ? ` · 방금 ${esc(g.last.by || '')} 님이 "${esc(g.last.room)}" 열었어요` : ''}</div><div class="mid">${esc(g.room)}</div><p>${esc(g.story)}</p></div>
+  <div class="clues">${(g.clues || []).map(c => `<div class="clue">📝 ${esc(c)}</div>`).join('')}</div>
+  <p class="note" style="text-align:center;margin:0">${g.mem > 1 ? `우리 팀 ${g.mem}명이 쪽지를 나눠 가졌어요. 내 쪽지를 소리 내어 알려 주세요!` : '내 휴대폰에 쪽지가 모두 있어요'}</p>
+  <form class="card" id="ef"><input id="ei" maxlength="20" autocomplete="off" autocapitalize="off" enterkeyhint="go" ${g.type === 'num' ? 'inputmode="numeric" pattern="[0-9]*"' : ''} placeholder="${g.type === 'num' ? '숫자 입력' : esc(g.fmt || '정답 입력')}" style="font-size:26px;text-align:center;letter-spacing:.12em"><button class="pri" style="min-height:56px;font-size:21px">🔓 자물쇠 열기</button>
+  ${fresh ? `<p class="no wob" style="margin:0;text-align:center;font-weight:700">땡! ${esc(g.wrong.n)} 님이 "${esc(g.wrong.v)}" 입력</p>` : ''}</form>
+  ${g.hint ? `<div class="expl">💡 힌트 · ${esc(g.hint)}</div>` : `<button class="ghost" id="eh" style="min-height:48px">💡 힌트 보기 (우리 팀 기록 +30초)</button>`}`;
+  const i = $('#ei'); i.value = keep; if (foc) i.focus();
+  $('#ef').onsubmit = e => { e.preventDefault(); const v = i.value.trim(); if (!v) return; buzz(15); sock.emit('esc', { k: g.k, v }); i.value = ''; };
+  const h = $('#eh'); if (h) h.onclick = () => { if (h.dataset.sure) { sock.emit('esc', { hint: true }); h.disabled = true; } else { h.dataset.sure = 1; h.textContent = '한 번 더 누르면 힌트 공개 (+30초)'; } };
+  if (fresh) buzzOnce('escw' + g.wrong.t, NO_B);
+};
+sock.on('escr', m => { if (m.ok) buzz(OK_B); else if (m.wait) toast('잠깐만요, 방금 틀려서 2초 뒤에 다시 입력할 수 있어요'); });
 /* ---------- 두뇌 퍼즐 ---------- */
 const CUBEC = ['#ff4f7b', '#ffd23f', '#2fe0a8', '#38b6ff'];
 const cubeHTML = (b, cls = '') => `<div class="cube ${cls}">${[...b].map(v => `<i style="background:${CUBEC[+v]}"></i>`).join('')}</div>`;
