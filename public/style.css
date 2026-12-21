@@ -32,3 +32,13 @@ h1,h2,h3,.disp{font-family:var(--disp);font-weight:900;line-height:1.2;margin:0;
 .conn{position:fixed;top:0;left:0;right:0;z-index:70;background:var(--hot);color:#fff;text-align:center;font-weight:700;padding:6px;font-size:14px}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 [hidden]{display:none!important}
+/* ---------- 교회 에디션 (/church): 밤하늘 남색 + 스테인드글라스 빛 + 따뜻한 금색 ---------- */
+html.church{--bg:#0e1f45;--bg2:#0b1838;--deep:#081230;--mute:#cdd9f3;--sun:#f6cf5a;--line:rgba(255,255,255,.18);
+--gold-grad:linear-gradient(115deg,#f6cf5a 0%,#f39a4a 25%,#e0566b 50%,#4f8fe8 75%,#f6cf5a 100%)}
+html.church body{background-color:var(--bg);background-image:radial-gradient(820px 520px at 8% -8%,rgba(224,86,107,.30),transparent 62%),radial-gradient(860px 540px at 96% 2%,rgba(79,143,232,.32),transparent 62%),radial-gradient(900px 560px at 50% 118%,rgba(246,207,90,.20),transparent 62%),radial-gradient(700px 420px at 70% 60%,rgba(43,185,138,.10),transparent 60%),radial-gradient(circle,rgba(255,255,255,.06) 1.5px,transparent 2px) 0 0/28px 28px}
+html.church .toast{background:var(--deep)}
+.verse{margin:6px auto 0;max-width:min(980px,92%);padding:16px 26px 14px;border-radius:18px;background:rgba(255,255,255,.06);border:1px solid rgba(246,207,90,.35);text-align:center;animation:pop .45s cubic-bezier(.2,1.2,.4,1)}
+.verse blockquote{margin:0;font:700 clamp(18px,1.9vw,28px)/1.55 var(--disp);letter-spacing:-.01em;color:#fff;text-wrap:balance;word-break:keep-all}
+.verse blockquote::before{content:"“";color:var(--sun);margin-right:2px}.verse blockquote::after{content:"”";color:var(--sun);margin-left:2px}
+.verse figcaption{margin-top:6px;font:500 14px var(--mono);letter-spacing:.06em;color:var(--sun)}
+.verse.sm{padding:10px 18px 9px;background:rgba(0,0,0,.18)}.verse.sm blockquote{font-size:clamp(15px,1.3vw,19px);font-weight:500}.verse.sm figcaption{font-size:12px}
