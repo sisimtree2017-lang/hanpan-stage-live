@@ -28,6 +28,7 @@ const srv = http.createServer(app);
 const io = new Server(srv, { pingInterval: 10000, pingTimeout: 20000, maxHttpBufferSize: 2e5, cors: { origin: false } });
 
 app.use(express.static(path.join(__dirname, 'public'), { maxAge: 0 }));
+app.use('/vendor/three', express.static(path.join(__dirname, 'node_modules/three/build'), { maxAge: '7d' })); // 큰 화면 3D(카트·낙하산·달리기)
 app.get('/host', (q, r) => r.sendFile(path.join(__dirname, 'public', 'host.html')));
 // 교회 에디션: 같은 화면 파일을 쓰고, 주소(/church)로 에디션을 알아봄
 app.get('/church/host', (q, r) => r.sendFile(path.join(__dirname, 'public', 'host.html')));

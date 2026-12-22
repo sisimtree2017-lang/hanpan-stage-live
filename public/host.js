@@ -195,6 +195,7 @@ function render() {
   else h = stage(S.game);
   const vk = view + (S.game ? S.game.id : ''); if (vk !== lastView) { lastView = vk; scrollTo(0, 0); } // 목록 ↔ 게임 넘어갈 때 맨 위로(휴대폰)
   if (h !== lastHTML) { morph(app, h); lastHTML = h; anim(); if (S.game?.id === 'draw' && S.game.phase === 'spin') slotBind(); }
+  if (window.H3D && S.game && view === 'main') H3D.update(S.game, offset, { teamMode: S.teamMode, teamNames: S.teamNames });
 }
 /* 화면을 통째로 갈아엎지 않고 바뀐 부분만 고침 → 막대·깃발·게이지가 끊기지 않고 부드럽게 움직임.
    data-k가 바뀌면(게임 단계가 바뀌면) 새로 그려서 등장 애니메이션이 한 번 나옴. data-live는 스크립트가 직접 움직이는 요소라 건드리지 않음 */
@@ -402,13 +403,15 @@ function stage(g) {
     case 'kart': {
       if (g.phase === 'intro') body = `<div class="q">${IT(g, '굽이굽이 카트 레이스')}</div>${rule(`${sideNote()} 각자 휴대폰에서 카트를 몰아요. 화면 <b>왼쪽·오른쪽을 꾹</b> 눌러 굽은 길을 따라가세요. 잔디로 나가면 느려지고, 콘에 부딪히면 멈칫, 노란 화살표를 밟으면 부스터! <b>팀원 평균 거리</b>로 겨뤄서 인원이 달라도 공평해요.`)}${kartMap(g, true)}`;
       else if (g.phase === 'count') body = countView(g) + sidePills(g);
-      else body = `${kartMap(g)}<div class="row" style="justify-content:center">${g.sideNames.map((n, i) => `<span class="pill" style="font-size:22px;background:${TC(g.sideC[i])};color:#111">${esc(n)} ${g.pct?.[i] ?? 0}%${g.fn?.[i] ? ` · 완주 ${g.fn[i]}명` : ''}</span>`).join('')}</div>
+      else body = `${use3d(g) ? g3d(g) : kartMap(g)}<div class="row" style="justify-content:center">${g.sideNames.map((n, i) => `<span class="pill" style="font-size:22px;background:${TC(g.sideC[i])};color:#111">${esc(n)} ${g.pct?.[i] ?? 0}%${g.fn?.[i] ? ` · 완주 ${g.fn[i]}명` : ''}</span>`).join('')}</div>
         ${g.phase === 'go' ? `<div class="row firsts">${(g.top || []).map((x, i) => `<span class="pill" style="border-color:${TC(x.c)}">${i + 1}. ${esc(x.n)} ${x.v}%</span>`).join('')}</div>` : ''}<div class="row firsts">${(g.finish || []).map((n, i) => `<span class="pill${i < 3 ? ' gold' : ''}">완주 ${i + 1}등 ${esc(n)}</span>`).join('')}</div>${winLine(g)}`;
       break; }
     case 'sky': {
       info = g.round ? `${g.round} / ${g.rounds} 라운드` : '';
       if (g.phase === 'intro') body = `<div class="q">${IT(g, '낙하산 과녁 착지')}</div>${rule(`${sideNote()} 라운드마다 팀마다 <b>대표 한 명</b>이 뽑혀 낙하산을 타고 내려와요. 대표는 휴대폰의 ◀ ▶를 꾹 눌러 바람을 이기며 과녁 가운데로! 팀원은 큰 화면을 보고 "왼쪽!", "그대로!" 외쳐 주세요. 가운데 100점, 3라운드 합계로 승부.`)}<div class="skyhero"><span>🪂</span><i class="ring"></i></div>`;
       else if (g.phase === 'count') body = `<div class="hint">${g.round}라운드 대표</div><div class="reps">${g.sideNames.map((n, i) => g.reps?.[i] ? `<div class="rp" style="--c:${TC(g.sideC[i])}"><small>${esc(n)}</small><b>${esc(g.reps[i])}</b></div>` : '').join('')}</div>${windTag(g.wind ?? g.w0)}${countView(g)}`;
+      else if (use3d(g)) { const rv = g.phase === 'rev';
+        body = `${rv ? '' : windTag(g.wind)}${g3d(g)}<div class="row" style="justify-content:center">${g.sideNames.map((n, i) => g.reps?.[i] ? `<span class="pill" style="font-size:22px;background:${TC(g.sideC[i])};color:#111">${esc(n)} · ${esc(g.reps[i])}${rv && g.land?.[i] ? ` · ${g.land[i].pts}점` : ''} · 누적 ${g.tot?.[i] || 0}점</span>` : '').join('')}</div>`; }
       else { const rv = g.phase === 'rev';
         body = `${rv ? '' : windTag(g.wind)}<div class="skyrow">${g.sideNames.map((n, i) => { if (!g.reps?.[i]) return ''; const l = g.land?.[i], c = TC(g.sideC[i]);
           const ch = rv && l ? `<i class="shadow" style="left:${skyL(l.x)}%"></i><div class="chute landed" style="left:${skyL(l.x)}%;top:78%"><span>🪂</span><b class="lp">${l.pts}점</b></div>` : `<i class="shadow" data-anim style="left:${skyL(g.x[i])}%"></i><div class="chute" data-anim data-x="${g.x[i]}" data-vx="${g.vx[i]}" data-at="${Date.now()}" data-t0="${g.t0}" data-fall="${g.fall}" style="left:${skyL(g.x[i])}%;top:0%"><span>🪂</span></div>`;
@@ -420,8 +423,8 @@ function stage(g) {
       else {
         const lanes = S.teamMode && g.tp ? g.tp.map(t => ({ n: S.teamNames[t.i] + ' 팀', v: t.v, team: t.i, tm: 1 })) : [];
         const all = lanes.concat((g.top || []).slice().sort((a, b) => a.n < b.n ? -1 : 1));
-        body = `<div class="track">${all.map((x, i) => { const pc = Math.min(100, x.v / g.goal * 100), done = pc >= 100; return `<div class="tl" style="--c:${TC(x.team)}"><span class="ln">${i + 1}</span><div class="runner${done ? ' fin' : ''}" style="left:${(pc * 0.78).toFixed(1)}%"><span class="rc" data-anim data-i="${i}">${x.tm ? '🚩' : RUNNERS[hashN(x.n) % RUNNERS.length]}</span><b>${esc(x.n)}</b></div>${done ? '' : `<span class="m">${Math.round(pc)}m</span>`}</div>`; }).join('')}<div class="finish"></div></div>
-        <div class="row firsts">${(g.finish || []).map((n, i) => `<span class="pill${i < 3 ? ' gold' : ''}">${i + 1}등 ${esc(n)}</span>`).join('')}</div>
+        body = use3d(g) ? g3d(g) : `<div class="track">${all.map((x, i) => { const pc = Math.min(100, x.v / g.goal * 100), done = pc >= 100; return `<div class="tl" style="--c:${TC(x.team)}"><span class="ln">${i + 1}</span><div class="runner${done ? ' fin' : ''}" style="left:${(pc * 0.78).toFixed(1)}%"><span class="rc" data-anim data-i="${i}">${x.tm ? '🚩' : RUNNERS[hashN(x.n) % RUNNERS.length]}</span><b>${esc(x.n)}</b></div>${done ? '' : `<span class="m">${Math.round(pc)}m</span>`}</div>`; }).join('')}<div class="finish"></div></div>`;
+        body += `<div class="row firsts">${(g.finish || []).map((n, i) => `<span class="pill${i < 3 ? ' gold' : ''}">${i + 1}등 ${esc(n)}</span>`).join('')}</div>
         ${g.phase === 'rev' && g.winTeam != null && S.teamMode ? `<div class="q">${esc(S.teamNames[g.winTeam])} 팀 승리!</div>` : ''}`;
       } break; }
     case 'tug': {
@@ -490,6 +493,11 @@ function kartMap(g, demo) {
 const skyL = x => ((Math.max(-1.5, Math.min(1.5, x)) + 1.5) / 3 * 100).toFixed(2);
 const windTag = w => { w = +w || 0; const m = Math.abs(w), lv = m < 0.3 ? '약함' : m < 0.55 ? '보통' : '강함'; return `<div class="wind">바람 <b>${w < 0 ? '← 왼쪽으로' : '오른쪽으로 →'}</b> <span class="pill">${lv}</span></div>`; };
 const countView = g => `<div class="huge cnt" id="cd" data-live="cd">3</div>`;
+/* 큰 화면 3D(카트·낙하산·달리기). WebGL이 안 되거나 주소에 ?2d 가 붙으면 예전 2D 그대로 */
+const NO3D = /[?&]2d\b/.test(location.search);
+const use3d = g => !NO3D && window.H3D?.ok && H3D.ids.includes(g.id) && (g.phase === 'go' || g.phase === 'rev');
+const g3d = g => `<div class="g3d" id="g3d" data-live="g3d${g.id}"></div>`;
+window.addEventListener('h3d', () => { lastHTML = ''; render(); });
 const sideNote = () => S.teamMode ? `${S.teamCount}팀이 그대로 겨룹니다.` : '참가자를 청팀과 홍팀으로 반씩 나눕니다.';
 const sidePills = g => `<div class="row" style="justify-content:center">${(g.sideNames || []).map((n, i) => `<span class="pill" style="font-size:24px;background:${TC(g.sideC[i])};color:#111">${esc(n)} ${g.sideN?.[i] || 0}명</span>`).join('')}</div>`;
 const winLine = g => g.phase === 'rev' && g.win ? `<div class="q">${g.win.length ? g.win.map(i => esc(g.sideNames[i])).join(' · ') + ' 승리!' : '무승부!'}</div>` : '';
