@@ -43,7 +43,7 @@ function doJoin(name) {
 /* ---------- state ---------- */
 let offset = 0;
 sock.on('p', s => {
-  offset = s.now - Date.now(); const prev = P; P = s; pAt = Date.now();
+  offset = s.now - Date.now(); const prev = P; P = s; pAt = Date.now(); document.body.classList.toggle('practice', !!s.game?.practice);
   $('#top').hidden = false; $('#tname').textContent = s.name; $('#tscore').textContent = s.score.toLocaleString() + '점'; $('#trank').textContent = s.score > 0 ? `${s.rank}위 / ${s.total}명` : `${s.on}명 참가 중`;
   $('#tdot').style.setProperty('--c', s.team ? TC(s.team.i) : 'var(--sun)'); $('#tdot').hidden = !s.team;
   const g = s.game;
@@ -229,7 +229,7 @@ R.react = g => {
 /* ---------- 운동회 팀 대항 ---------- */
 const sideCol = g => TC(g.sideC?.[g.side ?? 0]);
 const sideName = g => esc(g.sideNames?.[g.side ?? 0] || '');
-const sideResult = (g, extra = '') => { const won = (g.win || []).includes(g.side); if (g.win) buzzOnce(g.id + 'w', won ? WIN_B : NO_B); app.innerHTML = `<div class="card center" style="flex:1;background:${won ? sideCol(g) : ''};${won ? 'color:#24104f' : ''}"><div class="note" style="${won ? 'color:#24104f' : ''}">${sideName(g)}</div><div class="big">${!g.win?.length ? '무승부' : won ? '승리!' : '패배…'}</div>${won ? '<div class="mid">팀 전원 +300</div>' : ''}${extra}</div>`; };
+const sideResult = (g, extra = '') => { const won = (g.win || []).includes(g.side); if (g.win) buzzOnce(g.id + 'w', won ? WIN_B : NO_B); app.innerHTML = `<div class="card center" style="flex:1;background:${won ? sideCol(g) : ''};${won ? 'color:#24104f' : ''}"><div class="note" style="${won ? 'color:#24104f' : ''}">${sideName(g)}</div><div class="big">${!g.win?.length ? '무승부' : won ? '승리!' : '패배…'}</div>${won && !g.practice ? '<div class="mid">팀 전원 +300</div>' : ''}${extra}</div>`; };
 const sideIntro = (g, t, sub) => { app.innerHTML = `<div class="card center" style="flex:1;background:${g.side != null ? sideCol(g) : ''};${g.side != null ? 'color:#24104f' : ''}">${g.side != null ? `<div class="note" style="color:#24104f">우리 팀</div><div class="big">${sideName(g)}</div>` : ''}<div class="mid">${g.phase === 'count' ? '준비!' : t}</div><p style="margin:0;opacity:.8">${sub}</p></div>`; };
 const RH = { R: '✊', S: '✌️', P: '🖐️' }, RN = { R: '바위', S: '가위', P: '보' };
 R.rps = g => {

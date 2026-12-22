@@ -124,7 +124,7 @@ sock.on('h', s => { if (starting) return;
   offset = s.now - Date.now();
   if (s.players) { const before = players.filter(p => p.on).length; players = s.players; const nb = players.filter(p => p.n.startsWith('🤖봇')).length; $('#bBotX').hidden = !nb; $('#bBotX').textContent = `🤖 봇 ${nb}명 내보내기`; if (players.filter(p => p.on).length > before && S && !S.game) SFX.join(); }
   if (s.packs) packs = s.packs;
-  const prev = S; S = s; try { sessionStorage.setItem('hpl_live' + EK, s.pin); } catch (e) {} onChange(prev, s); liveFx(prev, s); AUD.bgm(view === 'award' ? 'lobby' : musicFor(s)); render();
+  const prev = S; S = s; try { sessionStorage.setItem('hpl_live' + EK, s.pin); } catch (e) {} onChange(prev, s); liveFx(prev, s); commentary(prev?.game, s.game); if (!s.game || s.game.phase !== 'go') tickQ = []; AUD.bgm(view === 'award' ? 'lobby' : musicFor(s)); render();
 });
 sock.on('ai', r => { stat(r.ok ? `완료! ${r.n}개가 준비됐어요. 아래에서 확인하고 고칠 수 있습니다.` : r.msg, !r.ok); if (r.ok) { packs[r.game] = r.text; if ($('#pGame').value === r.game) $('#pText').value = r.text; } $('#pAI').disabled = $('#pAIadd').disabled = false; });
 
@@ -240,12 +240,80 @@ function primary(g) {
     ten: { intro: '1라운드 시작', go: '라운드 마감', rev: nextR },
     react: { intro: '1라운드 시작', rev: nextR }
   };
+  if (g.practice && p === 'rev') return '연습 끝, 본 게임 시작';
   if (g.id === 'ox' && p === 'rev' && g.alive <= 1) return '최종 결과';
   if (g.id === 'draw') return p === 'spin' ? '' : p === 'won' ? '한 명 더 추첨' : '추첨!';
   const t = (QIDS.includes(g.id) ? M.q : M[g.id]) || {};
   return t[p] || '';
 }
 const rule = t => `<p class="rule2">${CT(t)}</p>`;
+/* ---------- 시작 전 규칙 화면: 큰 제목 + 번호 규칙 + "폰에서는 이렇게" 미리보기 ---------- */
+const INTRO = {
+  tug: ['파워 로프 배틀', ['참가자가 두 편으로 나뉘어요', '휴대폰의 <b>당겨!</b> 버튼을 빠르게 연타', '1인당 연타 수로 계산해 인원 차이도 공평']],
+  bak: ['하늘 박 터뜨리기', ['휴대폰 위쪽에서 박이 좌우로 흔들려요', '박이 올 쪽으로 오재미를 <b>위로 휙</b> 쓸어 올리기', '먼저 게이지 100%를 채운 팀의 박이 터져요']],
+  flip: ['컬러 판 뒤집기 배틀', ['휴대폰에 큰 화면과 같은 판이 나와요', '다른 팀 색 칸을 눌러 <b>우리 팀 색</b>으로', '끝났을 때 칸이 가장 많은 팀 승리']],
+  rps: ['단체 가위바위보', ['가위·바위·보 중 하나를 고르기', '팀원이 <b>가장 많이 낸 손</b>이 우리 팀의 손', '모든 팀과 동시에 맞대결, 3라운드']],
+  kart: ['굽이굽이 카트 레이스', ['화면 <b>왼쪽·오른쪽을 꾹</b> 눌러 운전', '잔디는 느려지고 콘은 멈칫, 노란 화살표는 부스터', '<b>팀원 평균 거리</b>로 겨뤄서 인원이 달라도 공평']],
+  sky: ['낙하산 과녁 착지', ['라운드마다 팀 <b>대표 한 명</b>이 뛰어내려요', '대표는 ◀ ▶를 꾹 눌러 그림자를 과녁 가운데로', '팀원은 "왼쪽!" "그대로!" 외쳐 주기 · 3라운드 합계']],
+  run: ['스피드 터치 릴레이', ['<b>왼발·오른발</b> 버튼을 번갈아 빠르게', '같은 발만 누르면 앞으로 안 가요', '100m 결승선을 먼저 통과한 순서대로 메달']],
+  cube: ['큐브 맞추기', ['▶는 가로줄, ▼는 세로줄을 한 칸씩 밀기', '큰 화면의 <b>목표 무늬</b>와 똑같이 만들기', '먼저 맞춘 순서대로 점수 · 3라운드']],
+  match: ['성냥개비 옮기기', ['성냥개비를 눌러 집고, 놓을 자리를 누르기', '<b>수식</b>은 한 개만 옮겨 맞는 식으로', '<b>모양</b>은 정해진 개수만 옮겨 정사각형 맞추기']],
+  ten: ['골든 타임 10.00', ['시작을 누르면 시계가 돌다가 <b>3초 뒤 사라져요</b>', '감으로 정확히 <b>10.00초</b>에 멈추기', '오차가 적을수록 고득점 · 3라운드']],
+  react: ['반응속도 대결', ['휴대폰 화면이 <b>빨간색</b>이면 기다리기', '<b>초록색</b>으로 바뀌는 순간 터치!', '미리 누르면 그 라운드 실격 · 3라운드']]
+};
+const PRACTICE = ['tug', 'bak', 'flip', 'rps', 'kart', 'sky', 'run', 'cube', 'match', 'ten', 'react'];
+const phBtns = (a, b, on = 0) => `<div class="pbtn2"><i class="${on === 0 ? 'tapme' : ''}">${a}</i><i class="${on === 1 ? 'tapme' : ''}">${b}</i></div>`;
+function phonePrev(id) {
+  const P = {
+    tug: `<div class="pgrow"></div><i class="pbig tapme">당겨!</i><div class="pgrow"></div>`,
+    bak: `<div class="psky"><i class="pbak">🎃</i><i class="pbag">●</i><b class="parr">↑</b></div>`,
+    flip: `<div class="pflip">${Array.from({ length: 30 }, (_, i) => `<i style="background:${TC([4, 0, 4, 4, 0][(i * 7) % 5])}"></i>`).join('')}</div>`,
+    rps: `<div class="pgrow"></div><div class="prps"><i>✌️</i><i class="tapme">✊</i><i>🖐️</i></div><div class="pgrow"></div>`,
+    kart: `<div class="proad"><i class="pcar"></i><i class="pcone"></i></div>${phBtns('◀', '▶', 1)}`,
+    sky: `<div class="psky2"><span>🪂</span><i class="pring"></i></div>${phBtns('◀', '▶', 0)}`,
+    run: `<div class="pmeter"><b>42</b>m</div>${phBtns('왼발', '오른발', 0)}`,
+    cube: `<div class="pcube">${'012312030'.split('').map(v => `<i style="background:${CUBEC[+v]}"></i>`).join('')}</div><div class="pgrow"></div>`,
+    match: `<div class="pmatch">${eqSVG('0110000011111101101101'.padEnd(22, '0'))}</div><div class="pgrow"></div>`,
+    ten: `<div class="pclock">?.??</div><i class="pbig tapme">멈춰!</i>`,
+    react: `<i class="preact tapme">지금!</i>`
+  };
+  return P[id] ? `<div class="phwrap"><span class="phcap">폰에서는 이렇게</span><div class="ph"><div class="phtop"><i></i></div><div class="phs">${P[id]}</div></div></div>` : '';
+}
+function introView(g) {
+  const [t, rs] = INTRO[g.id], side = GAMES.find(x => x.id === g.id)?.side, sec = g.dur, secTxt = sec >= 120 ? Math.round(sec / 60) + '분' : sec + '초';
+  return `<div class="intro2"><div class="i2l"><span class="i2tag">${g.id === 'sky' ? '낙하 ' + secTxt + ' · 3라운드' : ['rps', 'cube', 'match'].includes(g.id) ? '라운드당 ' + secTxt : ['ten', 'react'].includes(g.id) ? '3라운드' : '경기 ' + secTxt}</span><div class="i2t">${IT(g, t)}</div>
+  <ol class="i2r">${rs.map(x => `<li>${CT(x)}</li>`).join('')}</ol>${side || g.id === 'tug' ? `<p class="i2n">👥 ${g.id === 'tug' && !(S.teamMode && S.teamCount === 2) ? '참가자를 청팀과 홍팀으로 반씩 나눕니다.' : sideNote()}</p>` : ''}</div>${phonePrev(g.id)}</div>`;
+}
+/* ---------- 게임 중 실시간 팀 순위판 + 한 줄 중계 ---------- */
+function standings(g) {
+  if (!['go', 'rev'].includes(g.phase) || !g.sideNames) return null;
+  const rows = (val, lbl, max) => g.sideNames.map((n, i) => ({ n, c: g.sideC?.[i] ?? i, v: val(i), l: lbl(i), m: max })).filter((_, i) => g.sideN?.[i]).sort((a, b) => b.v - a.v);
+  if (g.id === 'kart' && g.pct) return rows(i => g.pct[i] || 0, i => (g.pct[i] || 0) + '%', 100);
+  if (g.id === 'bak' && g.pct) return rows(i => g.pct[i] || 0, i => (g.pct[i] || 0) + '%', 100);
+  if (g.id === 'flip' && g.cnt) { const tot = g.cnt.reduce((a, b) => a + b, 0) || 1; return rows(i => g.cnt[i] || 0, i => (g.cnt[i] || 0) + '칸', tot); }
+  if (g.id === 'sky' && g.tot) { const mx = Math.max(100, ...g.tot); return rows(i => g.tot[i] || 0, i => (g.tot[i] || 0) + '점', mx); }
+  if (g.id === 'rps' && g.wins) { const mx = Math.max(1, ...g.wins); return rows(i => g.wins[i] || 0, i => (g.wins[i] || 0) + '승', mx); }
+  return null;
+}
+const rankBoard = st => `<aside class="lrank"><div class="lrh">실시간 순위</div>${st.map((x, k) => `<div class="lr" style="--c:${TC(x.c)}"><span class="no">${k + 1}</span><span class="nm">${esc(x.n)}</span><b>${esc(x.l)}</b><i style="width:${Math.min(100, x.v / (x.m || 1) * 100).toFixed(1)}%"></i></div>`).join('')}</aside>`;
+let tickQ = [], tickT = 0;
+const josa = (w, a, b) => { const c = String(w).trim().slice(-1).charCodeAt(0); return c >= 0xAC00 && c <= 0xD7A3 ? ((c - 0xAC00) % 28 ? a : b) : a + '(' + b + ')'; };
+const say = t => { tickQ.push(t); if (tickQ.length > 2) tickQ.shift(); };
+setInterval(() => { const e = $('#tick'); if (!e || !tickQ.length || Date.now() - tickT < 1700) return; tickT = Date.now(); e.innerHTML = `<span>🎙️ ${esc(tickQ.shift())}</span>`; e.firstChild.animate?.([{ transform: 'translateY(100%)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 380, easing: 'cubic-bezier(.2,.8,.2,1)' }); }, 200);
+function commentary(x, y) { // 이전 상태 x → 지금 y 를 보고 중계 한 줄
+  if (!x || !y || x.id !== y.id || y.phase !== 'go') return;
+  const nm = i => y.sideNames?.[i] || '';
+  const lead = st => st && st[0] && (!st[1] || st[0].v > st[1].v) ? st[0].n : null;
+  const a = standings(x), b = standings(y), la = lead(a), lb = lead(b);
+  if (lb && la && la !== lb) say(`${lb}, 선두로 치고 나가요!`); else if (lb && !la && b[0].v > 0) say(`${lb}${josa(lb, '이', '가')} 먼저 앞서 나가요`);
+  if (y.id === 'kart' && y.pct) { y.pct.forEach((p, i) => { const o = x.pct?.[i] || 0; for (const m of [25, 50, 75]) if (o < m && p >= m) say(`${nm(i)} ${m}% 돌파!`); }); if ((y.finish || []).length > (x.finish || []).length) say(`${y.finish[y.finish.length - 1]} 님, 결승선 통과!`); }
+  if (y.id === 'bak' && y.pct) y.pct.forEach((p, i) => { const o = x.pct?.[i] || 0; if (o < 100 && p >= 100) say(`${nm(i)} 박이 터졌어요! 🎉`); else if (o < 50 && p >= 50) say(`${nm(i)} 박에 금이 가기 시작해요`); });
+  if (y.id === 'escape' && y.teams) y.teams.forEach((t, i) => { const o = x.teams?.[i]; if (o && t.k > o.k) say(t.ms != null ? `${t.n} 탈출 성공!` : `${t.n}, ${t.k}번째 자물쇠를 열었어요`); });
+  if (y.id === 'run' && (y.finish || []).length > (x.finish || []).length && y.finish.length <= 3) say(`${y.finish[y.finish.length - 1]} 님 ${y.finish.length}등으로 골인!`);
+}
+const podium = (rank, fmt) => { const r = rank || []; if (r.length < 2) return rankList(r, fmt); const top = [r[1], r[0], r[2]].map((x, k) => x ? `<div class="pd p${[2, 1, 3][k]}" style="--c:${TC(x.team)}"><span class="pn">${esc(x.n)}</span><span class="ps">${esc(fmt(x))}</span><div class="pb">${[2, 1, 3][k]}</div></div>` : '<div class="pd"></div>').join('');
+  return `<div class="podium">${top}</div>${r.length > 3 ? rankList(r.slice(3).map(x => x), fmt).replace(/<span class="r">(\d+)<\/span>/g, (_, n) => `<span class="r">${+n + 3}</span>`) : ''}`; };
+
 const lvPill = g => g.lv != null && ['quiz', 'ox', 'cho', 'math', 'cube', 'match'].includes(g.id) ? `<span class="pill">${LVN[g.lv] || '보통'}</span>` : '';
 function stage(g) {
   let body = '', info = '', extra = '';
@@ -386,12 +454,16 @@ function stage(g) {
       else body = `<div class="hint">${CH.on ? '축복합니다!' : '축하합니다!'}</div><div class="winner"><span class="ring"></span><b>${esc(g.wname)}</b></div><p class="mute" style="font-size:20px">당첨자 휴대폰에 알림이 떴어요. 화면을 보여 주세요!</p>`;
       extra = `<button class="ghost" data-a="drawex">이미 당첨된 사람 제외: ${g.exclude ? '켬' : '끔'}</button>`; break; }
   }
+  if (g.phase === 'intro' && INTRO[g.id]) { body = introView(g); if (PRACTICE.includes(g.id)) extra = `<button class="ghost" data-a="practice">🔁 연습하기 (점수 없음)</button>`; }
+  const st = standings(g); if (st && st.length > 1) body = `<div class="withrank">${rankBoard(st)}<div class="wrm">${body}</div></div>`;
+  if (g.phase === 'go' && (st || ['escape', 'run', 'tug'].includes(g.id))) body += `<div class="tick" id="tick" data-live="tick${g.id}"></div>`;
+  if (g.practice) info = '🔁 연습 중 · 점수 없음';
   if (g.phase === 'end' && g.id === 'sync' && g.syncRank) {
     info = '';
     body = `<div class="q">${IT(g, '팀 싱크 밸런스')} 결과</div><div class="sync">${g.syncRank.map((x, k) => `<div class="sy" style="--c:${TC(S.teamMode ? x.i : 1)}"><b>${k + 1}위 ${S.teamMode ? esc(S.teamNames[x.i]) : '전체'}</b><div class="sb"><i style="width:${x.v}%"></i></div><span>평균 싱크 ${x.v}%</span></div>`).join('')}</div>${S.teamMode ? '<p class="mute" style="font-size:20px">1위 팀 전원 +300점</p>' : ''}${rankList(g.rank, x => '+' + x.s)}`;
   } else if (g.phase === 'end') {
     info = '';
-    body = `<div class="q">${esc(g.name)} 결과</div>${g.sideRank ? `<p class="mute" style="font-size:20px">${g.id === 'escape' ? '탈출 순위 · 자물쇠 하나에 팀 전원 +100, 탈출 1등 팀 +1000점' : '팀 순위 · 이긴 팀 전원 +300점'}</p>` : ''}${g.id === 'ox' ? `<div class="stat"><div><b>${g.alive}</b><small>명 최후 생존 · 각 +500점</small></div></div><div class="row" style="justify-content:center;max-width:1100px">${(g.survivors || []).map(n => `<span class="chip">${esc(n)}</span>`).join('')}</div>` : ''}${rankList(g.rank, x => typeof x.s === 'number' ? '+' + x.s : x.s)}`;
+    body = `<div class="q">${esc(g.name)} 결과</div>${g.sideRank ? `<p class="mute" style="font-size:20px">${g.id === 'escape' ? '탈출 순위 · 자물쇠 하나에 팀 전원 +100, 탈출 1등 팀 +1000점' : '팀 순위 · 이긴 팀 전원 +300점'}</p>` : ''}${g.id === 'ox' ? `<div class="stat"><div><b>${g.alive}</b><small>명 최후 생존 · 각 +500점</small></div></div><div class="row" style="justify-content:center;max-width:1100px">${(g.survivors || []).map(n => `<span class="chip">${esc(n)}</span>`).join('')}</div>` : ''}${podium(g.rank, x => typeof x.s === 'number' ? '+' + x.s : x.s)}`;
   }
   if (CH.on && (g.phase === 'intro' || g.phase === 'end' || (g.id === 'draw' && g.phase === 'ready') || (g.id === 'liar' && g.phase === 'setup'))) body += CH.verse(g.id, g.phase === 'end' ? 'sm' : '');
   const pr = primary(g), k = [g.id, g.phase, g.i, g.round || 0].join('-');

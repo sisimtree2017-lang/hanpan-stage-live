@@ -68,7 +68,8 @@ function teamScores(r) {
   for (const p of r.players.values()) if (t[p.team]) { t[p.team].s += p.score; t[p.team].m++; }
   return t;
 }
-function award(r, p, pts) { if (!p || !pts) return; p.score += pts; if (r.game) r.game.gain.set(p.token, (r.game.gain.get(p.token) || 0) + pts); r.plVer++; }
+function award(r, p, pts) { if (!p || !pts || r.game?.practice) return; // 연습 판은 점수 없음
+  p.score += pts; if (r.game) r.game.gain.set(p.token, (r.game.gain.get(p.token) || 0) + pts); r.plVer++; }
 const touch = r => { r.last = now(); r.dirtyH = true; r.dirtyP = true; saveSoon(); };
 
 /* ---------------- games ---------------- */
@@ -184,7 +185,7 @@ function setTimer(r, ms, fn) { clearTimeout(r.timer); r.timer = setTimeout(() =>
 function startGame(r, id, opt = {}) {
   clearTimeout(r.timer);
   const lv = [0, 1, 2, 3].includes(+opt.lv) ? +opt.lv : 2;
-  const g = r.game = { id, name: gName(r, id), phase: 'intro', i: -1, gain: new Map(), answers: new Map(), lv, sec: Math.min(id === 'escape' ? 1200 : 120, Math.max(5, +opt.sec || SEC[id] || 15)) };
+  const g = r.game = { opt, id, name: gName(r, id), phase: 'intro', i: -1, gain: new Map(), answers: new Map(), lv, sec: Math.min(id === 'escape' ? 1200 : 120, Math.max(5, +opt.sec || SEC[id] || 15)) };
   if (GAMES[id].type === 'q') {
     // 한 판은 7문제(팀 싱크는 5문제). 난이도에 맞춰 문제 목록에서 매번 무작위로 뽑음
     // 같은 행사(방)에서 이미 낸 문제는 다 쓸 때까지 다시 안 냄
@@ -498,8 +499,10 @@ function hostAction(r, m, sock) {
   const g = r.game, a = m.a;
   switch (a) {
     case 'start': { const e = startGame(r, m.game, m.opt || {}); if (e) return e; const ng = r.game; if (GAMES[ng.id].type === 'q') openQ(r); break; }
+    case 'practice': { const PR = ['tug', 'bak', 'flip', 'rps', 'kart', 'sky', 'run', 'cube', 'match', 'ten', 'react']; if (g && g.phase === 'intro' && PR.includes(g.id)) { g.practice = true; return hostAction(r, { a: 'next' }, sock); } break; }
     case 'next':
       if (!g) break;
+      if (g.practice && (g.phase === 'rev' || g.phase === 'end')) { const e = startGame(r, g.id, g.opt || {}); if (e) return e; break; } // 연습 끝 → 같은 설정으로 본 게임 첫 화면
       if (GAMES[g.id].type === 'q') { if (g.phase === 'q') reveal(r); else if (g.id === 'ox' && g.alive.size <= 1 && g.phase === 'rev') endGame(r); else openQ(r); }
       else if (g.id === 'liar') {
         if (g.phase === 'show') { g.turn++; if (g.turn >= liarTurns(g)) liarVote(r); }
@@ -597,7 +600,7 @@ function hostView(r, full) {
   if (full || r.sent.plVer !== r.plVer) { v.players = plist(r); r.sent.plVer = r.plVer; }
   if (full) v.packs = r.packs;
   if (!g) return v;
-  const G_ = { id: g.id, name: g.name, phase: g.phase, endsAt: g.endsAt, dur: g.phase === 'count' ? 3 : g.phase === 'vote' ? SEC.liarVote : g.sec, i: g.i, n: g.n, rank: g.phase === 'end' || g.phase === 'end2' ? g.rank : undefined };
+  const G_ = { practice: g.practice, id: g.id, name: g.name, phase: g.phase, endsAt: g.endsAt, dur: g.phase === 'count' ? 3 : g.phase === 'vote' ? SEC.liarVote : g.sec, i: g.i, n: g.n, rank: g.phase === 'end' || g.phase === 'end2' ? g.rank : undefined };
   if (GAMES[g.id].type === 'q' && g.items && g.i >= 0 && g.i < g.n) {
     const it = g.items[g.i]; G_.item = it; G_.answered = g.answers.size;
     if (g.id === 'cho') G_.cho = chosung(it.a.split('/')[0]);
@@ -651,7 +654,7 @@ function playerView(r, p) {
   let on = 0; for (const q of r.players.values()) if (q.sid) on++;
   const v = { now: now(), pin: r.pin, ed: r.ed || '', name: p.name, id: p.id, score: p.score, rank: rankOf(r, p), total: r.players.size, on, team: r.teamMode ? { i: p.team, n: r.teamNames[p.team], s: ts[p.team]?.s } : null };
   if (!g) return v;
-  const G_ = { id: g.id, name: g.name, phase: g.phase, endsAt: g.endsAt, i: g.i, n: g.n, gain: g.gain.get(p.token) || 0 };
+  const G_ = { practice: g.practice, id: g.id, name: g.name, phase: g.phase, endsAt: g.endsAt, i: g.i, n: g.n, gain: g.gain.get(p.token) || 0 };
   if (GAMES[g.id].type === 'q' && g.items && g.i >= 0 && g.i < g.n) {
     const it = g.items[g.i], a = g.answers.get(p.token);
     G_.my = a ? { v: a.v, ok: a.ok, tries: a.tries, pts: a.pts, last: a.guesses?.at(-1) } : null;

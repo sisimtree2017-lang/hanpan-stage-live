@@ -137,6 +137,7 @@ input.code{font-family:var(--disp);font-size:40px;text-align:center;letter-spaci
 .skyz .chute{position:absolute;transform:translate(-50%,0);font-size:46px;line-height:1;filter:drop-shadow(0 6px 6px rgba(0,0,0,.25))}.skyz .chute span{display:block;animation:sway 1.6s ease-in-out infinite;transform-origin:50% 0}@keyframes sway{50%{transform:rotate(7deg)}}
 .skyz .shadow{position:absolute;top:84%;width:9%;aspect-ratio:1/0.35;border-radius:50%;background:rgba(20,18,40,.55);transform:translate(-50%,-50%) scale(.5);opacity:.3;z-index:1}
 html.church .top{background:rgba(9,20,50,.92)}
+body.practice::after{content:'🔁 연습 중 · 점수에 들어가지 않아요';position:fixed;left:50%;bottom:calc(10px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:50;padding:6px 14px;border-radius:99px;background:rgba(20,18,40,.85);color:var(--sun);font-weight:700;font-size:14px;white-space:nowrap;pointer-events:none}
 </style>
 </head>
 <body>
