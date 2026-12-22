@@ -293,6 +293,11 @@ main{padding:12px 10px}
 @media (prefers-reduced-motion:reduce){.chute span,.skyhero span{animation:none}}
 @media (max-width:640px){.skyrow{gap:6px}.skyz{height:44vh;border-radius:12px}.skycol h3{font-size:16px}.skycol .pill{font-size:12px;padding:2px 8px}.chute{font-size:28px}.chute .lp{font-size:14px;top:-24px}.kcar b{font-size:11px;padding:2px 6px}.wind{font-size:17px}.reps .rp{padding:8px 12px}}
 @media (max-width:640px){.lobby .join img{width:min(62vw,260px)}.lobby{gap:16px}}
+html.church header{background:rgba(9,20,50,.86)}
+html.church .screen{background:radial-gradient(900px 400px at 50% 0%,rgba(246,207,90,.08),transparent 70%),radial-gradient(700px 360px at 10% 100%,rgba(224,86,107,.10),transparent 70%),radial-gradient(700px 360px at 90% 100%,rgba(79,143,232,.12),transparent 70%),linear-gradient(180deg,#16306a,#0f2350)}
+html.church dialog,html.church .dh,html.church .menu{background:#0f2250}
+@media(max-width:640px){html.church .ctrl{background:linear-gradient(transparent,#0e1f45 30%)}}
+html.church .qrov{background:radial-gradient(1200px 700px at 50% 40%,#1d3f86,#081230)}
 </style>
 </head>
 <body>
@@ -333,6 +338,7 @@ main{padding:12px 10px}
 </div></dialog>
 
 <script src="/socket.io/socket.io.js"></script>
+<script src="/church.js"></script>
 <script src="/audio.js"></script>
 <script src="/host.js"></script>
 </body>

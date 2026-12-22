@@ -9,6 +9,13 @@ const { Server } = require('socket.io');
 const QRCode = require('qrcode');
 const { DEF, PACK_VER, parse, toText, AI, chosung, norm, judge } = require('./lib/packs');
 const { SCENARIOS } = require('./lib/escape');
+const { CHURCH_DEF, CHURCH_TEAMS, CHURCH_NAMES, CHURCH_SCENARIOS } = require('./lib/church');
+// 에디션: 기본(위드아크 스마트 팀빌딩) / church(교회 에디션, /church/host). 방마다 정해지고 기본 문제·팀 이름·게임 이름·방탈출 이야기가 달라짐
+const isCh = r => r && r.ed === 'church';
+const defOf = r => isCh(r) ? { ...DEF, ...CHURCH_DEF } : DEF;
+const gName = (r, id) => (isCh(r) && CHURCH_NAMES[id]) || GAMES[id].name;
+const scenOf = r => isCh(r) ? CHURCH_SCENARIOS : SCENARIOS;
+const base = r => isCh(r) ? '/church/' : '/';
 
 const PORT = +process.env.PORT || 3000;
 const MAX_PLAYERS = +process.env.MAX_PLAYERS || 300;
@@ -22,11 +29,14 @@ const io = new Server(srv, { pingInterval: 10000, pingTimeout: 20000, maxHttpBuf
 
 app.use(express.static(path.join(__dirname, 'public'), { maxAge: 0 }));
 app.get('/host', (q, r) => r.sendFile(path.join(__dirname, 'public', 'host.html')));
+// 교회 에디션: 같은 화면 파일을 쓰고, 주소(/church)로 에디션을 알아봄
+app.get('/church/host', (q, r) => r.sendFile(path.join(__dirname, 'public', 'host.html')));
+app.get(['/church', '/church/'], (q, r) => r.sendFile(path.join(__dirname, 'public', 'index.html')));
 app.get('/health', (q, r) => r.json({ ok: true, rooms: rooms.size, players: [...rooms.values()].reduce((s, x) => s + x.players.size, 0), up: Math.round(process.uptime()) }));
 app.get('/qr.svg', async (q, r) => {
   const pin = String(q.query.pin || '').replace(/\D/g, '').slice(0, 6);
   const proto = (q.headers['x-forwarded-proto'] || q.protocol || 'http').split(',')[0];
-  const url = `${proto}://${q.headers.host}/?pin=${pin}`;
+  const url = `${proto}://${q.headers.host}${base(rooms.get(pin))}?pin=${pin}`;
   try { r.type('image/svg+xml').send(await QRCode.toString(url, { type: 'svg', margin: 1, errorCorrectionLevel: 'M', color: { dark: '#1b1822', light: '#00000000' } })); }
   catch (e) { r.status(500).end(); }
 });
@@ -41,9 +51,10 @@ const clip = (s, n) => String(s ?? '').replace(/[\u0000-\u001f<>]/g, '').trim().
 /* ---------------- rooms ---------------- */
 const rooms = new Map();
 function newPin() { let p; do { p = String(1000 + crypto.randomInt(9000)); } while (rooms.has(p)); return p; }
-function makeRoom(title) {
-  const r = { title: clip(title, 30) || '', pin: newPin(), hostToken: rid(16), created: now(), last: now(), locked: false, teamMode: false, teamCount: 4,
-    teamNames: ['레드', '옐로', '민트', '핑크', '스카이', '퍼플', '오렌지', '라임'], players: new Map(), packs: { ...DEF }, packVer: PACK_VER, game: null, winners: new Set(), plVer: 1, sent: {} };
+function makeRoom(title, ed) {
+  const ch = ed === 'church';
+  const r = { title: clip(title, 30) || '', pin: newPin(), hostToken: rid(16), created: now(), last: now(), locked: false, teamMode: false, teamCount: 4, ed: ch ? 'church' : '',
+    teamNames: ch ? CHURCH_TEAMS.slice() : ['레드', '옐로', '민트', '핑크', '스카이', '퍼플', '오렌지', '라임'], players: new Map(), packs: { ...(ch ? { ...DEF, ...CHURCH_DEF } : DEF) }, packVer: PACK_VER, game: null, winners: new Set(), plVer: 1, sent: {} };
   rooms.set(r.pin, r); return r;
 }
 const connected = r => [...r.players.values()].filter(p => p.sid);
@@ -173,7 +184,7 @@ function setTimer(r, ms, fn) { clearTimeout(r.timer); r.timer = setTimeout(() =>
 function startGame(r, id, opt = {}) {
   clearTimeout(r.timer);
   const lv = [0, 1, 2, 3].includes(+opt.lv) ? +opt.lv : 2;
-  const g = r.game = { id, name: GAMES[id].name, phase: 'intro', i: -1, gain: new Map(), answers: new Map(), lv, sec: Math.min(id === 'escape' ? 1200 : 120, Math.max(5, +opt.sec || SEC[id] || 15)) };
+  const g = r.game = { id, name: gName(r, id), phase: 'intro', i: -1, gain: new Map(), answers: new Map(), lv, sec: Math.min(id === 'escape' ? 1200 : 120, Math.max(5, +opt.sec || SEC[id] || 15)) };
   if (GAMES[id].type === 'q') {
     // 한 판은 7문제(팀 싱크는 5문제). 난이도에 맞춰 문제 목록에서 매번 무작위로 뽑음
     // 같은 행사(방)에서 이미 낸 문제는 다 쓸 때까지 다시 안 냄
@@ -194,7 +205,7 @@ function startGame(r, id, opt = {}) {
   if (id === 'rps') { g.round = 0; g.rounds = 3; makeSides(r, g); g.wins = Array(g.sideN.length).fill(0); }
   if (id === 'bak' || id === 'flip' || id === 'kart') makeSides(r, g);
   if (id === 'sky') { makeSides(r, g); g.round = 0; g.rounds = 3; g.tot = Array(g.sideN.length).fill(0); g.rk = new Map(); g.sec = Math.min(15, Math.max(5, g.sec)); }
-  if (id === 'escape') { g.sc = SCENARIOS.find(x => x.id === opt.sc) || SCENARIOS[0]; g.name = '방탈출 · ' + g.sc.name; }
+  if (id === 'escape') { const L = scenOf(r); g.sc = L.find(x => x.id === opt.sc) || L[0]; g.name = (isCh(r) ? '성경 방탈출 · ' : '방탈출 · ') + g.sc.name; }
   if (id === 'cube' || id === 'match') { g.round = 0; g.rounds = 3; g.sum = new Map(); g.kind = ['eq', 'shape', 'mix'].includes(opt.kind) ? opt.kind : 'mix'; g.used = new Set(); }
   return null;
 }
@@ -540,7 +551,7 @@ function hostAction(r, m, sock) {
     case 'kick': { const p = [...r.players.values()].find(x => x.id === m.id); if (p) { if (p.sid) io.to(p.sid).emit('kicked'); r.players.delete(p.token); r.plVer++; } break; }
     case 'resetScores': for (const p of r.players.values()) p.score = 0; r.winners.clear(); r.plVer++; break;
     case 'pack': if (DEF[m.game] !== undefined) r.packs[m.game] = String(m.text || '').slice(0, 20000); break;
-    case 'packReset': if (DEF[m.game] !== undefined) r.packs[m.game] = DEF[m.game]; break;
+    case 'packReset': if (DEF[m.game] !== undefined) r.packs[m.game] = defOf(r)[m.game]; break;
     case 'ai': runAI(r, m, sock); break;
   }
   return null;
@@ -555,7 +566,7 @@ async function runAI(r, m, sock) {
   if (r.aiBusy) return sock.emit('ai', { ok: false, msg: '이미 만드는 중이에요.' });
   r.aiBusy = true;
   const prompt = `너는 한국 행사 MC를 돕는 파티게임 작가다. ${AI[id].d}
-행사 주제와 참가자: ${clip(m.topic, 200) || '연말 송년회, 직장인'}
+행사 주제와 참가자: ${clip(m.topic, 200) || (isCh(r) ? '교회 행사, 성도. 성경 내용은 개역개정 기준의 확실한 사실만' : '연말 송년회, 직장인')}
 난이도: ${clip(m.level, 10) || '보통'}
 개수: ${Math.min(30, Math.max(3, +m.num || 12))}개
 규칙: 한국어로 쓴다. 누구도 불쾌하거나 차별적이지 않게, 실존 인물 비방 금지, 사실 문제는 확실한 사실만. 텍스트 안에 | 와 # 문자를 쓰지 않는다.
@@ -582,7 +593,7 @@ async function runAI(r, m, sock) {
 function plist(r) { return [...r.players.values()].map(p => ({ id: p.id, n: p.name, t: p.team, s: p.score, on: !!p.sid })); }
 function hostView(r, full) {
   const g = r.game, on = connected(r).length;
-  const v = { title: r.title || '', pin: r.pin, now: now(), locked: r.locked, teamMode: r.teamMode, teamCount: r.teamCount, teamNames: r.teamNames.slice(0, r.teamCount), count: r.players.size, on, ai: !!anthropic, teams: r.teamMode ? teamScores(r) : null };
+  const v = { title: r.title || '', pin: r.pin, ed: r.ed || '', now: now(), locked: r.locked, teamMode: r.teamMode, teamCount: r.teamCount, teamNames: r.teamNames.slice(0, r.teamCount), count: r.players.size, on, ai: !!anthropic, teams: r.teamMode ? teamScores(r) : null };
   if (full || r.sent.plVer !== r.plVer) { v.players = plist(r); r.sent.plVer = r.plVer; }
   if (full) v.packs = r.packs;
   if (!g) return v;
@@ -638,7 +649,7 @@ function rankOf(r, p) {
 function playerView(r, p) {
   const g = r.game, ts = r.teamMode ? teamScores(r) : null;
   let on = 0; for (const q of r.players.values()) if (q.sid) on++;
-  const v = { now: now(), pin: r.pin, name: p.name, id: p.id, score: p.score, rank: rankOf(r, p), total: r.players.size, on, team: r.teamMode ? { i: p.team, n: r.teamNames[p.team], s: ts[p.team]?.s } : null };
+  const v = { now: now(), pin: r.pin, ed: r.ed || '', name: p.name, id: p.id, score: p.score, rank: rankOf(r, p), total: r.players.size, on, team: r.teamMode ? { i: p.team, n: r.teamNames[p.team], s: ts[p.team]?.s } : null };
   if (!g) return v;
   const G_ = { id: g.id, name: g.name, phase: g.phase, endsAt: g.endsAt, i: g.i, n: g.n, gain: g.gain.get(p.token) || 0 };
   if (GAMES[g.id].type === 'q' && g.items && g.i >= 0 && g.i < g.n) {
@@ -812,17 +823,17 @@ io.on('connection', sock => {
   const room = () => rooms.get(sock.data.pin);
 
   const hostOn = r => (io.sockets.adapter.rooms.get('h:' + r.pin)?.size || 0) > 0;
-  const liveRoom = () => { let best = null; for (const r of rooms.values()) if (hostOn(r) && (!best || (r.hostSeen || 0) > (best.hostSeen || 0))) best = r; return best; };
+  const liveRoom = ed => { let best = null; for (const r of rooms.values()) if (hostOn(r) && (ed == null || (r.ed || '') === ed) && (!best || (r.hostSeen || 0) > (best.hostSeen || 0))) best = r; return best; };
   sock.on('host:create', (m, cb) => {
     if (!ok() || typeof cb !== 'function') return;
     if (sock.data.pin) sock.leave('h:' + sock.data.pin);
-    const r = makeRoom(m?.title); r.hostSeen = now(); sock.data.pin = r.pin; sock.data.host = true; sock.join('h:' + r.pin);
-    cb({ pin: r.pin, hostToken: r.hostToken, title: r.title }); sock.emit('h', hostView(r, true)); saveSoon();
+    const r = makeRoom(m?.title, m?.ed); r.hostSeen = now(); sock.data.pin = r.pin; sock.data.host = true; sock.join('h:' + r.pin);
+    cb({ pin: r.pin, hostToken: r.hostToken, title: r.title, ed: r.ed }); sock.emit('h', hostView(r, true)); saveSoon();
   });
   sock.on('host:peek', (m, cb) => {
     if (!ok() || typeof cb !== 'function') return;
     const r = rooms.get(String(m?.pin)); if (!r || r.hostToken !== m?.hostToken) return cb({ ok: false });
-    cb({ ok: true, title: r.title || '', count: r.players.size, created: r.created });
+    cb({ ok: true, title: r.title || '', count: r.players.size, created: r.created, ed: r.ed || '' });
   });
   sock.on('host:resume', (m, cb) => {
     if (!ok() || typeof cb !== 'function') return;
@@ -838,7 +849,7 @@ io.on('connection', sock => {
 
   sock.on('join', (m, cb) => {
     if (!ok() || typeof cb !== 'function') return;
-    let r = rooms.get(String(m?.pin || '').trim()); if (!r || !hostOn(r)) { const L = liveRoom(); if (L) r = L; } if (!r) return cb({ err: '지금 진행 중인 행사가 없어요. 진행 화면이 켜져 있는지 확인해 주세요.' });
+    let r = rooms.get(String(m?.pin || '').trim()); if (!r || !hostOn(r)) { const L = liveRoom(typeof m?.ed === 'string' ? m.ed : null); if (L) r = L; } if (!r) return cb({ err: '지금 진행 중인 행사가 없어요. 진행 화면이 켜져 있는지 확인해 주세요.' });
     let p = m.token && r.players.get(String(m.token));
     if (!p) {
       if (r.locked) return cb({ err: '입장이 마감되었어요.' });
@@ -867,14 +878,14 @@ function save() {
   saveT = null;
   try {
     fs.mkdirSync(DATA, { recursive: true });
-    const data = [...rooms.values()].map(r => ({ title: r.title, pin: r.pin, hostToken: r.hostToken, created: r.created, last: r.last, locked: r.locked, teamMode: r.teamMode, teamCount: r.teamCount, teamNames: r.teamNames, packs: r.packs, packVer: r.packVer, winners: [...r.winners], players: [...r.players.values()].filter(p => !p.bot).map(p => ({ token: p.token, id: p.id, name: p.name, team: p.team, score: p.score, joined: p.joined })) }));
+    const data = [...rooms.values()].map(r => ({ title: r.title, ed: r.ed || '', pin: r.pin, hostToken: r.hostToken, created: r.created, last: r.last, locked: r.locked, teamMode: r.teamMode, teamCount: r.teamCount, teamNames: r.teamNames, packs: r.packs, packVer: r.packVer, winners: [...r.winners], players: [...r.players.values()].filter(p => !p.bot).map(p => ({ token: p.token, id: p.id, name: p.name, team: p.team, score: p.score, joined: p.joined })) }));
     fs.writeFileSync(path.join(DATA, 'rooms.tmp'), JSON.stringify(data)); fs.renameSync(path.join(DATA, 'rooms.tmp'), path.join(DATA, 'rooms.json'));
   } catch (e) { console.error('save failed', e.message); }
 }
 function load() {
   try {
     const data = JSON.parse(fs.readFileSync(path.join(DATA, 'rooms.json'), 'utf8'));
-    for (const d of data) { if (now() - d.last > ROOM_TTL) continue; const old = (d.packVer || 1) < PACK_VER, pk = { ...DEF, ...d.packs }; if (old) { pk.quiz = DEF.quiz; pk.ox = DEF.ox; pk.cho = DEF.cho; pk.liar = DEF.liar; } delete pk.emo; const r = { ...d, packVer: PACK_VER, packs: pk, winners: new Set(d.winners), players: new Map(d.players.map(p => [p.token, { ...p, sid: null }])), game: null, plVer: 1, sent: {} }; rooms.set(r.pin, r); }
+    for (const d of data) { if (now() - d.last > ROOM_TTL) continue; const D = defOf(d), old = (d.packVer || 1) < PACK_VER, pk = { ...D, ...d.packs }; if (old) { pk.quiz = D.quiz; pk.ox = D.ox; pk.cho = D.cho; pk.liar = D.liar; } delete pk.emo; const r = { ...d, packVer: PACK_VER, packs: pk, winners: new Set(d.winners), players: new Map(d.players.map(p => [p.token, { ...p, sid: null }])), game: null, plVer: 1, sent: {} }; rooms.set(r.pin, r); }
     console.log('restored rooms:', rooms.size);
   } catch (e) { /* first boot */ }
 }

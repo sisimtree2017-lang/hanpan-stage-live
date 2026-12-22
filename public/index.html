@@ -136,6 +136,7 @@ input.code{font-family:var(--disp);font-size:40px;text-align:center;letter-spaci
 .skyz .ring{position:absolute;left:50%;top:84%;width:53.3%;aspect-ratio:1/0.3;transform:translate(-50%,-50%);border-radius:50%;background:radial-gradient(closest-side,#ffd23f 0 10%,#e83f5f 10% 25%,#fff 25% 43.75%,#e83f5f 43.75% 68.75%,#fff 68.75% 99%,transparent 100%)}
 .skyz .chute{position:absolute;transform:translate(-50%,0);font-size:46px;line-height:1;filter:drop-shadow(0 6px 6px rgba(0,0,0,.25))}.skyz .chute span{display:block;animation:sway 1.6s ease-in-out infinite;transform-origin:50% 0}@keyframes sway{50%{transform:rotate(7deg)}}
 .skyz .shadow{position:absolute;top:84%;width:9%;aspect-ratio:1/0.35;border-radius:50%;background:rgba(20,18,40,.55);transform:translate(-50%,-50%) scale(.5);opacity:.3;z-index:1}
+html.church .top{background:rgba(9,20,50,.92)}
 </style>
 </head>
 <body>
@@ -143,6 +144,7 @@ input.code{font-family:var(--disp);font-size:40px;text-align:center;letter-spaci
 <main id="app"></main>
 <div class="toast" id="toast"></div>
 <script src="/socket.io/socket.io.js"></script>
+<script src="/church.js"></script>
 <script src="/play.js"></script>
 </body>
 </html>

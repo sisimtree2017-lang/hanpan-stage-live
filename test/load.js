@@ -4,7 +4,7 @@ const URL = process.env.URL || 'http://localhost:3000', N = +process.env.N || 15
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 (async () => {
   const host = io(URL, { transports: ['websocket'] }); let H = null; host.on('h', s => { H = { ...H, ...s }; });
-  const room = await new Promise(r => host.emit('host:create', {}, r));
+  const room = await new Promise(r => host.emit('host:create', { ed: process.env.ED || '' }, r));
   const act = (a, m = {}) => new Promise(r => host.emit('host', { a, ...m }, x => { if (x?.err) console.log('host err', a, x.err); r(x); }));
   const ps = [], lat = []; let errs = 0;
   for (let i = 0; i < N; i++) {

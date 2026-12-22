@@ -9,6 +9,8 @@ let buzzKey = '', lastRes = null, curG = null; const buzzOnce = (k, n) => { if (
 const OK_B = [30, 50, 30], NO_B = 250, WIN_B = [100, 60, 100, 60, 300];
 let tt; const toast = m => { const e = $('#toast'); e.textContent = m; e.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => e.classList.remove('on'), 2200); };
 const app = $('#app');
+const CH = window.CHURCH || { on: false, base: '/' };
+if (CH.on) document.title = '위드아크 교회 스마트 게임 LIVE · 참여';
 const qs = new URLSearchParams(location.search);
 let pin = (qs.get('pin') || ls.get('pin') || '').replace(/\D/g, '').slice(0, 6), token = pin ? ls.get('tok_' + pin) : null;
 let P = null, key = '', joined = false, pAt = 0;
@@ -23,17 +25,17 @@ sock.on('replaced', () => { app.innerHTML = `<div class="card center"><h1>다른
 
 function joinForm(err) {
   $('#top').hidden = true; key = '';
-  app.innerHTML = `<div class="card center" style="gap:6px"><div style="font:500 11px 'IBM Plex Sans KR';letter-spacing:.32em;color:var(--sun)">WITHARK · LIVE</div><div class="disp" style="font-size:38px">위드아크<br>스마트 팀빌딩</div><p class="mute" style="margin:0">닉네임을 넣고 입장하세요</p></div>
-  <form class="card" id="jf"><label class="note" for="jn">닉네임</label><input id="jn" maxlength="12" autocomplete="nickname" value="${esc(ls.get('name') || '')}" placeholder="예: 기획팀 김하늘" style="font-size:20px">
+  app.innerHTML = `<div class="card center" style="gap:6px"><div style="font:500 11px 'IBM Plex Sans KR';letter-spacing:.32em;color:var(--sun)">${CH.on ? '✝ WITHARK · CHURCH LIVE' : 'WITHARK · LIVE'}</div><div class="disp" style="font-size:38px">위드아크<br>${CH.on ? '교회 스마트 게임' : '스마트 팀빌딩'}</div><p class="mute" style="margin:0">닉네임을 넣고 입장하세요</p></div>
+  <form class="card" id="jf"><label class="note" for="jn">닉네임</label><input id="jn" maxlength="12" autocomplete="nickname" value="${esc(ls.get('name') || '')}" placeholder="${CH.on ? '예: 청년부 김하늘' : '예: 기획팀 김하늘'}" style="font-size:20px">
   ${err ? `<p class="no" style="margin:0;font-weight:700">${esc(err)}</p>` : ''}<button class="pri" style="min-height:60px;font-size:22px">입장하기</button></form>`;
   $('#jf').onsubmit = e => { e.preventDefault(); const n = $('#jn').value.trim(); if (!n) return toast('닉네임을 입력해 주세요'); ls.set('name', n); doJoin(n); };
   $('#jn').focus();
 }
 function doJoin(name) {
-  sock.emit('join', { pin, name, token }, r => {
+  sock.emit('join', { pin, name, token, ed: CH.on ? 'church' : '' }, r => {
     if (r.err) { if (token) { ls.del('tok_' + pin); token = null; } return joinForm(r.err); }
     token = r.token; pin = r.pin; joined = true; ls.set('tok_' + pin, token); ls.set('pin', pin);
-    if (qs.get('pin')) history.replaceState(null, '', '/');
+    if (qs.get('pin')) history.replaceState(null, '', CH.base);
     app.innerHTML = `<div class="card center"><div class="mid">입장 완료!</div><p class="mute">큰 화면을 봐 주세요</p></div>`;
   });
 }
@@ -70,7 +72,7 @@ function render() {
   if (g.phase === 'end') {
     let extra = '';
     if (g.id === 'ox') extra = g.alive ? `<div class="mid ok">최후의 생존자! +500</div>` : '';
-    app.innerHTML = `<div class="card center" style="flex:1"><div class="note">${esc(g.name)} 종료</div><div class="big">${g.gain ? '+' + g.gain.toLocaleString() : '0'}<span style="font-size:.4em">점</span></div>${extra}<p class="mid">${P.score > 0 ? `전체 ${P.rank}위 · 누적 ${P.score.toLocaleString()}점` : '다음 게임에서 역전해요!'}</p></div>`; return;
+    app.innerHTML = `<div class="card center" style="flex:1"><div class="note">${esc(g.name)} 종료</div><div class="big">${g.gain ? '+' + g.gain.toLocaleString() : '0'}<span style="font-size:.4em">점</span></div>${extra}${CH.on && CH.verse ? CH.verse(g.id, 'sm') : ''}<p class="mid">${P.score > 0 ? `전체 ${P.rank}위 · 누적 ${P.score.toLocaleString()}점` : '다음 게임에서 역전해요!'}</p></div>`; return;
   }
   (R[g.id] || (() => { app.innerHTML = waitCard('큰 화면을 봐 주세요'); }))(g);
   app.classList.remove('in'); void app.offsetWidth; app.classList.add('in');
@@ -245,7 +247,7 @@ R.rps = g => {
 };
 let bakShot = null; // 던진 오재미: 날아가는 동안 결과가 와도 착지 후에 보여 줌
 R.bak = g => {
-  if (g.phase === 'intro' || g.phase === 'count') return sideIntro(g, '하늘 박 터뜨리기', '손가락을 대고 위로 끌면 오재미가 갈 곳에 빨간 점이 떠요. 흔들리는 박이 점에 오는 순간 휙! 너무 살살 던지면 닿지 않아요');
+  if (g.phase === 'intro' || g.phase === 'count') return sideIntro(g, g.name, (CH.on ? '손가락을 대고 위로 끌면 물맷돌이' : '손가락을 대고 위로 끌면 오재미가') + ' 갈 곳에 빨간 점이 떠요. 흔들리는 박이 점에 오는 순간 휙! 너무 살살 던지면 닿지 않아요');
   if (g.phase === 'rev') return sideResult(g, `<p style="margin:0">내 명중 ${g.mine}번</p>`);
   app.innerHTML = `<div class="gbar"><span class="gname">${esc(g.name)}</span><span class="pill" style="background:${sideCol(g)};color:#111">${sideName(g)}</span>${timerPill()}</div>
   <div class="card" style="padding:12px 14px;gap:6px"><div class="row" style="justify-content:space-between"><span class="note">우리 팀 박 게이지</span><b id="bpt">${g.pct}%</b></div><div class="prog"><i id="bp" style="width:${g.pct}%;background:${sideCol(g)}"></i></div></div>
