@@ -20,6 +20,8 @@ const GAMES = [
   { id: 'bak', k: '팀', n: '하늘 박 터뜨리기', d: '휴대폰 화면 위에서 흔들리는 박을 보고, 박이 오는 쪽으로 오재미를 쓸어 던져라. 많이 맞힌 팀의 박이 먼저 터진다!', tm: [20, 35, 50], side: 1 },
   { id: 'flip', k: '팀', n: '컬러 판 뒤집기 배틀', d: '큰 화면의 판을 휴대폰에서 눌러 우리 팀 색으로 뒤집기. 끝났을 때 가장 많은 칸을 가진 팀 승리.', tm: [25, 40, 60], side: 1 },
   { id: 'rps', k: '팀', n: '단체 가위바위보', d: '팀원 다수가 낸 손 모양이 우리 팀의 손. 모든 팀과 동시에 맞대결, 3라운드.', tm: [5, 7, 10], side: 1 },
+  { id: 'kart', k: '팀', n: '굽이굽이 카트 레이스', d: '휴대폰 화면 왼쪽·오른쪽을 꾹 눌러 굽은 길을 달린다. 잔디로 나가면 느려지고 콘에 부딪히면 멈칫, 화살표를 밟으면 부스터! 팀원 평균 거리로 겨뤄 인원 차이도 공평.', tm: [45, 60, 90], side: 1 },
+  { id: 'sky', k: '팀', n: '낙하산 과녁 착지', d: '라운드마다 팀 대표 한 명이 낙하산을 타고 내려온다. 대표는 바람을 이기며 좌우로 조종하고, 팀원은 방향을 외쳐 준다. 과녁 가운데일수록 고득점, 3라운드 합계로 승부.', tm: [7, 9, 12], side: 1 },
   { id: 'run', k: '팀', n: '스피드 터치 릴레이', d: '왼발·오른발을 번갈아 연타하는 100m 레이스. 결승선을 먼저 통과한 순서대로 메달.', tm: [20, 30, 45] },
   { id: 'ox', k: '퀴즈', n: 'OX 상식 서바이벌', d: '헷갈리는 상식 OX. 틀리면 탈락, 정답 공개 때 짧은 해설. 패자부활 가능.', tm: [8, 12, 16], q: 1, lv: 1 },
   { id: 'cho', k: '퀴즈', n: '초성 퀴즈', d: '분류 힌트와 초성만 보고 단어·속담·사자성어 입력. 오타 조금은 정답 인정.', tm: [20, 30, 40], q: 1, lv: 1 },
@@ -75,6 +77,7 @@ function liveFx(a, b) {
   if (y.id === 'escape' && y.teams) y.teams.forEach((t, i) => { const o = x.teams?.[i]; if (o && t.k > o.k) { if (t.ms != null) { SFX.boom(); confetti(160, TC(t.c)); } else SFX.pop(); } });
   if (y.id === 'bak') { if (sum(y.hits) > sum(x.hits)) SFX.pop(); (y.hits || []).forEach((h, i) => { if (h > (x.hits?.[i] || 0)) bakShake(i); }); (y.pct || []).forEach((p, i) => { if (p >= 100 && (x.pct?.[i] || 0) < 100) { SFX.boom(); confetti(140, TC(y.sideC?.[i])); } }); }
   if (y.id === 'flip' && y.board !== x.board) SFX.blip();
+  if (y.id === 'kart' && (y.finish || []).length > (x.finish || []).length) SFX.ding();
   if (y.id === 'tug' && sum(y.pull) > sum(x.pull)) SFX.pull();
   if (y.id === 'run' && (y.finish || []).length > (x.finish || []).length) SFX.ding();
   if ((y.id === 'cube' || y.id === 'match') && (y.solved || 0) > (x.solved || 0)) SFX.ding();
@@ -164,6 +167,7 @@ const hashN = t => [...String(t)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>
 // 큰 화면 애니메이션(달리기 캐릭터 들썩임, 하늘 박 흔들림)
 function anim() {
   const t = Date.now() + offset;
+  document.querySelectorAll('.chute[data-x]').forEach(e => { const d = e.dataset, x = +d.x + +d.vx * Math.min(0.4, (Date.now() - +d.at) / 1000), y = Math.max(0, Math.min(1, (t - +d.t0) / (+d.fall * 1000))); e.style.left = skyL(x) + '%'; e.style.top = (y * 78).toFixed(2) + '%'; const sh = e.previousElementSibling; if (sh?.classList.contains('shadow')) { sh.style.left = skyL(x) + '%'; sh.style.opacity = (0.25 + y * 0.6).toFixed(2); sh.style.transform = `translate(-50%,-50%) scale(${(0.5 + y * 0.6).toFixed(2)})`; } });
   document.querySelectorAll('.bakw.sw').forEach(e => { e.style.transform = `rotate(${(-bakSwing(+e.dataset.t0) * 22).toFixed(2)}deg)`; });
   document.querySelectorAll('.runner:not(.fin) .rc').forEach(e => { const k = t / 90 + +e.dataset.i * 1.7; e.style.transform = `scaleX(-1) translateY(${-Math.abs(Math.sin(k)) * 14}px) rotate(${Math.sin(k) * 8}deg)`; });
 }
@@ -220,7 +224,8 @@ function primary(g) {
     cube: { intro: '1라운드 시작', go: '라운드 마감', rev: nextR },
     match: { intro: '1라운드 시작', go: '라운드 마감', rev: nextR }, flip: { intro: '시작!', go: '경기 종료', rev: '게임 결과' },
     liar: { show: g.turn < 0 ? '설명 시작' : g.turn + 1 >= g.turns ? '투표 시작' : '다음 사람', vote: '투표 마감', guess: '결과 공개', rev: '한 판 더' },
-    run: { intro: '출발!', go: '경기 종료', rev: '게임 결과' }, tug: { intro: '시작!', go: '경기 종료', rev: '게임 결과' },
+    run: { intro: '출발!', go: '경기 종료', rev: '게임 결과' }, kart: { intro: '출발!', go: '경기 종료', rev: '게임 결과' },
+    sky: { intro: '1라운드 시작', go: '', rev: nextR }, tug: { intro: '시작!', go: '경기 종료', rev: '게임 결과' },
     ten: { intro: '1라운드 시작', go: '라운드 마감', rev: nextR },
     react: { intro: '1라운드 시작', rev: nextR }
   };
@@ -315,6 +320,21 @@ function stage(g) {
         body = `<div class="verdict ${g.liarWin ? 'lw' : 'cw'}">${g.liarWin ? '라이어 승리!' : '시민 승리!'}</div><div class="mute" style="font-size:22px">${why}</div>
         <div class="reveal2"><div><small>라이어</small><b>${esc(g.liar)}</b></div><div><small>제시어</small><b class="gold">${esc(g.word)}</b></div>${g.fool ? `<div><small>라이어가 받은 단어</small><b>${esc(g.fake)}</b></div>` : ''}</div>${order(-1, true)}`;
       } break; }
+    case 'kart': {
+      if (g.phase === 'intro') body = `<div class="q">굽이굽이 카트 레이스</div>${rule(`${sideNote()} 각자 휴대폰에서 카트를 몰아요. 화면 <b>왼쪽·오른쪽을 꾹</b> 눌러 굽은 길을 따라가세요. 잔디로 나가면 느려지고, 콘에 부딪히면 멈칫, 노란 화살표를 밟으면 부스터! <b>팀원 평균 거리</b>로 겨뤄서 인원이 달라도 공평해요.`)}${kartMap(g, true)}`;
+      else if (g.phase === 'count') body = countView(g) + sidePills(g);
+      else body = `${kartMap(g)}<div class="row" style="justify-content:center">${g.sideNames.map((n, i) => `<span class="pill" style="font-size:22px;background:${TC(g.sideC[i])};color:#111">${esc(n)} ${g.pct?.[i] ?? 0}%${g.fn?.[i] ? ` · 완주 ${g.fn[i]}명` : ''}</span>`).join('')}</div>
+        ${g.phase === 'go' ? `<div class="row firsts">${(g.top || []).map((x, i) => `<span class="pill" style="border-color:${TC(x.c)}">${i + 1}. ${esc(x.n)} ${x.v}%</span>`).join('')}</div>` : ''}<div class="row firsts">${(g.finish || []).map((n, i) => `<span class="pill${i < 3 ? ' gold' : ''}">완주 ${i + 1}등 ${esc(n)}</span>`).join('')}</div>${winLine(g)}`;
+      break; }
+    case 'sky': {
+      info = g.round ? `${g.round} / ${g.rounds} 라운드` : '';
+      if (g.phase === 'intro') body = `<div class="q">낙하산 과녁 착지</div>${rule(`${sideNote()} 라운드마다 팀마다 <b>대표 한 명</b>이 뽑혀 낙하산을 타고 내려와요. 대표는 휴대폰의 ◀ ▶를 꾹 눌러 바람을 이기며 과녁 가운데로! 팀원은 큰 화면을 보고 "왼쪽!", "그대로!" 외쳐 주세요. 가운데 100점, 3라운드 합계로 승부.`)}<div class="skyhero"><span>🪂</span><i class="ring"></i></div>`;
+      else if (g.phase === 'count') body = `<div class="hint">${g.round}라운드 대표</div><div class="reps">${g.sideNames.map((n, i) => g.reps?.[i] ? `<div class="rp" style="--c:${TC(g.sideC[i])}"><small>${esc(n)}</small><b>${esc(g.reps[i])}</b></div>` : '').join('')}</div>${windTag(g.wind ?? g.w0)}${countView(g)}`;
+      else { const rv = g.phase === 'rev';
+        body = `${rv ? '' : windTag(g.wind)}<div class="skyrow">${g.sideNames.map((n, i) => { if (!g.reps?.[i]) return ''; const l = g.land?.[i], c = TC(g.sideC[i]);
+          const ch = rv && l ? `<i class="shadow" style="left:${skyL(l.x)}%"></i><div class="chute landed" style="left:${skyL(l.x)}%;top:78%"><span>🪂</span><b class="lp">${l.pts}점</b></div>` : `<i class="shadow" data-anim style="left:${skyL(g.x[i])}%"></i><div class="chute" data-anim data-x="${g.x[i]}" data-vx="${g.vx[i]}" data-at="${Date.now()}" data-t0="${g.t0}" data-fall="${g.fall}" style="left:${skyL(g.x[i])}%;top:0%"><span>🪂</span></div>`;
+          return `<div class="skycol" data-k="sk${g.phase}${g.round}" style="--c:${c}"><div class="skyz"><i class="ring"></i>${ch}</div><h3>${esc(n)}</h3><small>대표 ${esc(g.reps[i])}</small><span class="pill" style="background:${c};color:#111">누적 ${g.tot?.[i] || 0}점</span></div>`; }).join('')}</div>`; }
+      break; }
     case 'run': {
       if (g.phase === 'intro') body = `<div class="q">100m 달리기</div>${rule('휴대폰의 왼발, 오른발 버튼을 번갈아 빠르게 누르세요. 같은 발만 누르면 앞으로 안 갑니다. 먼저 100m 결승선을 통과한 순서대로 메달!')}`;
       else if (g.phase === 'count') body = countView(g);
@@ -369,6 +389,22 @@ function stage(g) {
 }
 let tenStart = 0, tenKey = '';
 setInterval(() => { const c = $('#tenclk'); if (!c || S?.game?.id !== 'ten') return; const k = S.game.round; if (k !== tenKey) { tenKey = k; tenStart = Date.now(); } const t = (Date.now() - tenStart) / 1000; c.textContent = t < 3 ? t.toFixed(2) : '?.??'; }, 50);
+// 카트 레이스 큰 화면: 타원 경주로 위에 팀 카트(팀원 평균 거리만큼 한 바퀴)
+const KT = { cx: 500, cy: 215, a: 290, R: 150 };
+function kartXY(u, off) { const { cx, cy, a } = KT, r = KT.R + off, L = [a, Math.PI * r, 2 * a, Math.PI * r, a], T = L.reduce((x, y) => x + y, 0); let d = Math.max(0, Math.min(1, u)) * T;
+  if (d <= L[0]) return [cx + d, cy + r, 0]; d -= L[0];
+  if (d <= L[1]) { const t = d / r; return [cx + a + r * Math.sin(t), cy + r * Math.cos(t), -t * 180 / Math.PI]; } d -= L[1];
+  if (d <= L[2]) return [cx + a - d, cy - r, -180]; d -= L[2];
+  if (d <= L[3]) { const t = d / r; return [cx - a - r * Math.sin(t), cy - r * Math.cos(t), -180 - t * 180 / Math.PI]; } d -= L[3];
+  return [cx - a + d, cy + r, -360]; }
+function kartMap(g, demo) {
+  const { cx, cy, a, R } = KT, path = `M${cx},${cy + R} H${cx + a} A${R},${R} 0 0 0 ${cx + a},${cy - R} H${cx - a} A${R},${R} 0 0 0 ${cx - a},${cy + R} Z`;
+  const n = (g.sideNames || ['청팀', '홍팀']).length, cars = (g.sideNames || ['청팀', '홍팀']).map((nm, i) => { if (!demo && !g.sideN?.[i]) return ''; const u = demo ? 0.08 + i * 0.05 : (g.pct?.[i] || 0) / 100, [x, y, ang] = kartXY(u, (i - (n - 1) / 2) * Math.min(26, 90 / n));
+    return `<div class="kcar" style="--c:${demo ? (i ? 'var(--hot)' : 'var(--sky)') : TC(g.sideC[i])};left:${(x / 10).toFixed(2)}%;top:${(y / 4.3).toFixed(2)}%"><i style="transform:translate(-50%,-50%) rotate(${ang.toFixed(1)}deg)"></i><b class="${i % 2 ? 'dn' : ''}">${esc(nm)}${demo ? '' : ` ${g.pct?.[i] ?? 0}%`}</b></div>`; }).join('');
+  return `<div class="kmap"><svg viewBox="0 0 1000 430" aria-hidden="true"><path d="${path}" class="kedge"/><path d="${path}" class="kroad"/><path d="${path}" class="kmid"/><line x1="${cx}" y1="${cy + R - 46}" x2="${cx}" y2="${cy + R + 46}" class="kline"/><text x="${cx}" y="${cy + 18}" class="ktxt">🏁 출발 · 결승</text></svg>${cars}</div>`;
+}
+const skyL = x => ((Math.max(-1.5, Math.min(1.5, x)) + 1.5) / 3 * 100).toFixed(2);
+const windTag = w => { w = +w || 0; const m = Math.abs(w), lv = m < 0.3 ? '약함' : m < 0.55 ? '보통' : '강함'; return `<div class="wind">바람 <b>${w < 0 ? '← 왼쪽으로' : '오른쪽으로 →'}</b> <span class="pill">${lv}</span></div>`; };
 const countView = g => `<div class="huge cnt" id="cd" data-live="cd">3</div>`;
 const sideNote = () => S.teamMode ? `${S.teamCount}팀이 그대로 겨룹니다.` : '참가자를 청팀과 홍팀으로 반씩 나눕니다.';
 const sidePills = g => `<div class="row" style="justify-content:center">${(g.sideNames || []).map((n, i) => `<span class="pill" style="font-size:24px;background:${TC(g.sideC[i])};color:#111">${esc(n)} ${g.sideN?.[i] || 0}명</span>`).join('')}</div>`;
@@ -419,7 +455,7 @@ function awardView() {
 const dS = document.createElement('dialog'); dS.id = 'dSetup'; document.body.append(dS);
 function setup(id) {
   const g = GAMES.find(x => x.id === id), no = GAMES.indexOf(g) + 1, c = CATS.find(c => c.k.includes(g.k)); let pick = 1;
-  const tmTxt = g.q ? '문제당' : (['rps', 'cube', 'match'].includes(id) ? '라운드당' : '경기 시간');
+  const tmTxt = g.q ? '문제당' : id === 'sky' ? '낙하 시간' : (['rps', 'cube', 'match'].includes(id) ? '라운드당' : '경기 시간');
   const qLv = ['quiz', 'ox', 'cho'].includes(id), lvOpts = qLv ? [[1, '쉬움'], [2, '보통'], [3, '어려움'], [0, '섞어서']] : [[1, '쉬움'], [2, '보통'], [3, '어려움']];
   const lvSub = { quiz: ['쉬운 문제', '기본', '꼬아 낸 문제', '보통·어려움 위주'], ox: ['누구나 아는 상식', '헷갈리는 상식', '알쏭달쏭 상식', '보통·어려움 위주'], cho: ['단어', '속담·사자성어', '긴 속담·고사성어', '보통·어려움 위주'], math: ['두 자리 덧셈·뺄셈', '사칙연산', '큰 수 곱셈·혼합'], cube: ['2~4번 밀기', '3~5번 밀기', '4~6번 밀기'], match: ['답이 여러 개', '라운드마다 한 단계씩', '답이 하나뿐'] }[id] || [];
   dS.innerHTML = `<form method="dialog" class="setup" style="--c:var(--t${c.t})"><div class="sh"><span class="k">${String(no).padStart(2, '0')}</span><span class="mute">${c.n}</span></div><h2>${esc(g.n)}</h2><p class="rule">${esc(g.d)}</p>

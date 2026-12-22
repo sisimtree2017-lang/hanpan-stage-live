@@ -271,6 +271,27 @@ main{padding:12px 10px}
 .rule2{font-size:16px}
 }
 .selfjoin{display:inline-flex;margin-top:14px;padding:10px 16px;border-radius:99px;border:1px solid var(--line);color:var(--ink);text-decoration:none;font-weight:700;font-size:16px}.selfjoin:hover{background:rgba(255,255,255,.06)}
+/* 굽이굽이 카트 레이스: 타원 경주로 */
+.kmap{position:relative;width:min(100%,calc(62vh * 2.33),1200px);aspect-ratio:1000/430}.kmap svg{position:absolute;inset:0;width:100%;height:100%}
+.kroad{fill:#3f8f4a;stroke:#4a4f63;stroke-width:96;stroke-linejoin:round}.kcar b.dn{bottom:auto;top:calc(clamp(18px,2.1vw,32px) / 2 + 8px)}.kedge{fill:none;stroke:#e8e8ee;stroke-width:108;stroke-linejoin:round}.kmid{fill:none;stroke:rgba(255,255,255,.5);stroke-width:4;stroke-dasharray:22 18}
+.kline{stroke:#fff;stroke-width:14;stroke-dasharray:7 7}.ktxt{fill:rgba(255,255,255,.85);font:900 34px var(--disp);text-anchor:middle}
+.kcar{position:absolute;width:0;height:0;transition:left .25s linear,top .25s linear;z-index:2}.kcar i{position:absolute;left:0;top:0;width:clamp(30px,3.6vw,54px);height:clamp(18px,2.1vw,32px);border-radius:40% 55% 55% 40%/50%;background:linear-gradient(90deg,color-mix(in srgb,var(--c) 70%,#000),var(--c) 40%,color-mix(in srgb,var(--c) 55%,#fff));box-shadow:0 0 0 3px #14121c,0 6px 12px rgba(0,0,0,.45);transition:transform .25s linear}
+.kcar i::after{content:"";position:absolute;right:22%;top:20%;width:22%;height:60%;border-radius:4px;background:rgba(20,18,40,.75)}
+.kcar b{position:absolute;left:50%;bottom:calc(clamp(18px,2.1vw,32px) / 2 + 10px);transform:translateX(-50%);white-space:nowrap;font:900 clamp(14px,1.4vw,20px) var(--disp);color:#24104f;background:var(--c);padding:3px 10px;border-radius:99px;box-shadow:0 3px 0 rgba(0,0,0,.3)}
+/* 낙하산 과녁 착지 */
+.skyrow{display:flex;gap:clamp(10px,2vw,30px);justify-content:center;width:100%;max-width:1400px}
+.skycol{flex:1;min-width:0;max-width:420px;display:flex;flex-direction:column;align-items:center;gap:6px}.skycol h3{color:var(--c);font-size:clamp(20px,2.2vw,32px)}.skycol small{color:var(--mute);font-size:clamp(14px,1.3vw,18px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.skyz{position:relative;width:100%;height:min(52vh,520px);border-radius:18px;overflow:hidden;background:linear-gradient(180deg,#5fb8ff 0%,#a9dcff 62%,#7fcf7a 62%,#4fa85a 100%);box-shadow:inset 0 0 0 3px color-mix(in srgb,var(--c) 70%,transparent)}
+.ring{position:absolute;left:50%;top:84%;width:53.3%;aspect-ratio:1/0.3;transform:translate(-50%,-50%);border-radius:50%;background:radial-gradient(closest-side,#ffd23f 0 10%,#e83f5f 10% 25%,#fff 25% 43.75%,#e83f5f 43.75% 68.75%,#fff 68.75% 99%,transparent 100%);box-shadow:0 4px 0 rgba(0,0,0,.18)}
+.chute{position:absolute;transform:translate(-50%,0);font-size:clamp(34px,4.2vw,60px);line-height:1;filter:drop-shadow(0 6px 6px rgba(0,0,0,.25));z-index:2}.chute span{display:block;animation:sway 1.6s ease-in-out infinite;transform-origin:50% 0}
+.chute.landed span{animation:none}.chute .lp{position:absolute;left:50%;top:-34px;transform:translateX(-50%);white-space:nowrap;font:900 clamp(18px,2vw,28px) var(--disp);color:#24104f;background:var(--sun);padding:2px 12px;border-radius:99px;animation:popin .5s var(--spring) both}
+@keyframes sway{50%{transform:rotate(7deg)}}
+.shadow{position:absolute;top:84%;width:9%;aspect-ratio:1/0.35;border-radius:50%;background:rgba(20,18,40,.55);transform:translate(-50%,-50%) scale(.5);opacity:.3;z-index:1}
+.wind{font-size:clamp(20px,2.2vw,32px);font-weight:700;color:var(--ink);display:flex;align-items:center;gap:10px}.wind b{color:var(--sun)}
+.reps{display:flex;gap:14px;flex-wrap:wrap;justify-content:center}.reps .rp{display:flex;flex-direction:column;align-items:center;padding:12px 22px;border-radius:16px;background:color-mix(in srgb,var(--c) 25%,transparent);border:2px solid var(--c);animation:popin .45s var(--spring) both}.reps small{color:var(--c);font-weight:700;font-size:18px}.reps b{font:900 clamp(24px,2.8vw,40px) var(--disp)}
+.skyhero{position:relative;width:min(60vw,520px);height:min(30vh,260px);border-radius:18px;background:linear-gradient(180deg,#5fb8ff 0%,#a9dcff 62%,#7fcf7a 62%,#4fa85a 100%)}.skyhero span{position:absolute;left:30%;top:6%;font-size:64px;animation:sway 1.6s ease-in-out infinite}
+@media (prefers-reduced-motion:reduce){.chute span,.skyhero span{animation:none}}
+@media (max-width:640px){.skyrow{gap:6px}.skyz{height:44vh;border-radius:12px}.skycol h3{font-size:16px}.skycol .pill{font-size:12px;padding:2px 8px}.chute{font-size:28px}.chute .lp{font-size:14px;top:-24px}.kcar b{font-size:11px;padding:2px 6px}.wind{font-size:17px}.reps .rp{padding:8px 12px}}
 @media (max-width:640px){.lobby .join img{width:min(62vw,260px)}.lobby{gap:16px}}
 </style>
 </head>

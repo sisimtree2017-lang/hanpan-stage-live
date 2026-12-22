@@ -124,6 +124,18 @@ input.code{font-family:var(--disp);font-size:40px;text-align:center;letter-spaci
 .escroom{gap:6px;padding:16px}.escroom p{margin:0;color:#ece6ff;line-height:1.5;word-break:keep-all}
 .clues{display:grid;gap:10px}.clue{background:linear-gradient(180deg,#fff8d6,#ffeea8);color:#3a2a05;border-radius:6px 16px 16px 16px;padding:14px 16px;font:700 19px/1.45 var(--disp);word-break:keep-all;box-shadow:0 4px 0 rgba(0,0,0,.25);transform:rotate(-.6deg)}.clue:nth-child(even){transform:rotate(.5deg)}
 #ei::placeholder{font-size:19px;letter-spacing:0}
+
+/* 카트 레이스 */
+.khud{display:grid;grid-template-columns:1fr 1fr 1.3fr;gap:8px}.khud>div{background:rgba(255,255,255,.06);border-radius:12px;padding:8px 10px}.khud b{display:inline;font:700 26px/1.1 var(--disp)}.khud small{color:var(--mute);font-size:12px;margin-left:3px}
+.kzone{position:relative;flex:1;min-height:42vh;border-radius:16px;overflow:hidden;touch-action:none;background:#3f8f4a}.kzone canvas{position:absolute;inset:0;display:block}
+.kzone p{position:absolute;left:50%;top:16px;transform:translateX(-50%) scale(.8);margin:0;padding:6px 16px;border-radius:99px;background:rgba(20,18,40,.75);color:#fff;font:700 20px var(--disp);white-space:nowrap;opacity:0;transition:opacity .15s,transform .2s}.kzone p.on{opacity:1;transform:translateX(-50%) scale(1)}
+.kbtns{display:grid;grid-template-columns:1fr 1fr;gap:12px;touch-action:none}.kbtns button{min-height:clamp(92px,16vh,140px);border-radius:18px;font:900 40px var(--disp);color:var(--ink);background:#3b22ad;border:1px solid rgba(255,210,63,.28);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;transition:background .08s,transform .08s}.kbtns button small{font:500 14px "IBM Plex Sans KR";opacity:.8}.kbtns button.on{background:var(--gold-grad);color:#14121c;transform:scale(.97)}
+/* 낙하산 */
+.skyw{text-align:center;font-weight:700;font-size:18px}
+.skyz{position:relative;flex:1;min-height:44vh;border-radius:16px;overflow:hidden;background:linear-gradient(180deg,#5fb8ff 0%,#a9dcff 62%,#7fcf7a 62%,#4fa85a 100%);box-shadow:inset 0 0 0 3px var(--c)}
+.skyz .ring{position:absolute;left:50%;top:84%;width:53.3%;aspect-ratio:1/0.3;transform:translate(-50%,-50%);border-radius:50%;background:radial-gradient(closest-side,#ffd23f 0 10%,#e83f5f 10% 25%,#fff 25% 43.75%,#e83f5f 43.75% 68.75%,#fff 68.75% 99%,transparent 100%)}
+.skyz .chute{position:absolute;transform:translate(-50%,0);font-size:46px;line-height:1;filter:drop-shadow(0 6px 6px rgba(0,0,0,.25))}.skyz .chute span{display:block;animation:sway 1.6s ease-in-out infinite;transform-origin:50% 0}@keyframes sway{50%{transform:rotate(7deg)}}
+.skyz .shadow{position:absolute;top:84%;width:9%;aspect-ratio:1/0.35;border-radius:50%;background:rgba(20,18,40,.55);transform:translate(-50%,-50%) scale(.5);opacity:.3;z-index:1}
 </style>
 </head>
 <body>

@@ -2,8 +2,8 @@
 const { io } = require('socket.io-client');
 const URL = process.env.URL || 'http://localhost:3000', N = +process.env.N || 30;
 const sleep = ms => new Promise(r => setTimeout(r, ms)), R = Math.random, pick = a => a[Math.floor(R() * a.length)];
-const GAMES = (process.env.G || 'quiz ox bal cho math sync liar run tug ten react rps bak flip cube match escape draw').split(' ');
-const EVENTS = ['ans', 'vote', 'guess', 'step', 'tap', 'ten', 'rps', 'bak', 'flip', 'cube', 'match', 'react', 'esc'];
+const GAMES = (process.env.G || 'quiz ox bal cho math sync liar run tug ten react rps bak flip cube match escape kart sky draw').split(' ');
+const EVENTS = ['ans', 'vote', 'guess', 'step', 'tap', 'ten', 'rps', 'bak', 'flip', 'cube', 'match', 'react', 'esc', 'kart', 'sky'];
 const JUNK = [null, undefined, {}, [], '', 'x'.repeat(500), -1, 1e309, NaN, 99999, { p: 'a', a: {}, t: -5, ms: 'z' }, ['r9', 'zz', null], '0'.repeat(24), 1, 'A', 'O', 'R', { ms: 10000 }];
 (async () => {
   let host = io(URL, { transports: ['websocket'] }), H = {}; const onH = s => { H = { ...H, ...s }; }; host.on('h', onH);

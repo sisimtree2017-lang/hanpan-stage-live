@@ -11,7 +11,7 @@ let tt; const toast = m => { const e = $('#toast'); e.textContent = m; e.classLi
 const app = $('#app');
 const qs = new URLSearchParams(location.search);
 let pin = (qs.get('pin') || ls.get('pin') || '').replace(/\D/g, '').slice(0, 6), token = pin ? ls.get('tok_' + pin) : null;
-let P = null, key = '', joined = false;
+let P = null, key = '', joined = false, pAt = 0;
 
 const sock = io({ transports: ['websocket', 'polling'], reconnectionDelayMax: 3000 });
 let bar = null;
@@ -41,7 +41,7 @@ function doJoin(name) {
 /* ---------- state ---------- */
 let offset = 0;
 sock.on('p', s => {
-  offset = s.now - Date.now(); const prev = P; P = s;
+  offset = s.now - Date.now(); const prev = P; P = s; pAt = Date.now();
   $('#top').hidden = false; $('#tname').textContent = s.name; $('#tscore').textContent = s.score.toLocaleString() + '점'; $('#trank').textContent = s.score > 0 ? `${s.rank}위 / ${s.total}명` : `${s.on}명 참가 중`;
   $('#tdot').style.setProperty('--c', s.team ? TC(s.team.i) : 'var(--sun)'); $('#tdot').hidden = !s.team;
   const g = s.game;
@@ -56,7 +56,7 @@ const head = (t, sub) => `<div class="card center" style="gap:4px;padding:14px">
 const timerPill = () => `<span class="pill" id="left">${leftTxt()}</span>`;
 const waitCard = (t, sub) => `<div class="res wait"><div class="em">📺</div><div class="w">${t}</div>${sub ? `<p>${sub}</p>` : ''}<div class="tag">큰 화면을 함께 봐 주세요</div></div>`;
 
-const LIVE_IDS = ['bak', 'flip'];
+const LIVE_IDS = ['bak', 'flip', 'kart', 'sky'];
 function render() {
   const g = P.game; stopLoops();
   if (g && (!curG || curG.id !== g.id)) curG = { id: g.id, n: g.name, s0: P.score };
@@ -79,6 +79,7 @@ function live() { // 다시 그리지 않고 바뀌는 값만 갱신
   const g = P.game; if (!g) { const o = $('#onc'); if (o) o.textContent = P.on; return; }
   if (g.id === 'run') { const e = $('#rp'), m = $('#rm'), v = Math.max(g.prog, runLocal); if (e) e.style.width = Math.min(100, v / g.goal * 100) + '%'; if (m) m.textContent = Math.min(100, Math.round(v / g.goal * 100)); }
   if (g.id === 'tug') tugLive(g);
+  if (g.id === 'kart') { const a = $('#ktp'), b = $('#ktr'); if (a) a.textContent = g.tpct; if (b) b.textContent = g.tpos; }
   if (g.id === 'bak') { const b = $('#bp'), t = $('#bpt'), m = $('#bm'), k = $('#bk'); if (k) k.style.setProperty('--f', g.pct + '%'); if (b) b.style.width = g.pct + '%'; if (t) t.textContent = g.pct + '%'; if (m) m.textContent = g.mine; }
   if (g.id === 'flip' && g.board) { const tiles = app.querySelectorAll('.ft'); [...g.board].forEach((v, i) => { const e = tiles[i]; if (e && !(e.dataset.t > Date.now() - 400)) e.style.background = TC(g.sideC[+v]); }); const m = $('#fm'); if (m) m.textContent = g.mine; }
 }
@@ -170,7 +171,7 @@ R.liar = g => {
 };
 /* ---------- 액션 게임 ---------- */
 let loops = [], runLocal = 0;
-const stopLoops = () => { loops.forEach(clearInterval); loops = []; };
+const stopLoops = () => { loops.forEach(l => l?.off ? l.off() : clearInterval(l)); loops = []; };
 const RUNNERS = ['🏃', '🏃‍♀️', '🐇', '🐎', '🦖', '🐕', '🐆', '🦊', '🐧', '🦄', '🐢', '🦘'], myRunner = () => RUNNERS[[...String(P.name)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % RUNNERS.length];
 R.run = g => {
   if (g.phase === 'intro' || g.phase === 'count') { app.innerHTML = waitCard(g.phase === 'count' ? '준비…' : `내 캐릭터 ${myRunner()}`, '큰 화면 트랙에서 내 캐릭터가 달려요! 왼발, 오른발 버튼을 번갈아 빠르게.') + `<div class="feet" style="opacity:.4;min-height:30vh"><button>왼발</button><button>오른발</button></div>`; return; }
@@ -295,6 +296,94 @@ R.flip = g => {
   app.innerHTML = `<div class="gbar"><span class="gname">${esc(g.name)}</span><span class="pill" style="background:${sideCol(g)};color:#111">${sideName(g)} 색으로!</span>${timerPill()}</div>
   <div class="fboard" style="grid-template-columns:repeat(${g.cols},1fr)">${[...(g.board || '')].map((v, i) => `<button class="ft" data-i="${i}" style="background:${TC(g.sideC[+v])}"></button>`).join('')}</div><p class="note" style="text-align:center;margin:0">뒤집은 칸 <b id="fm">${g.mine}</b>개</p>`;
   app.querySelector('.fboard').addEventListener('pointerdown', e => { const t = e.target.closest('.ft'); if (!t) return; e.preventDefault(); t.style.background = sideCol(g); t.dataset.t = Date.now(); buzz(5); sock.emit('flip', +t.dataset.i); });
+};
+/* ---------- 굽이굽이 카트 레이스: 휴대폰에서 직접 운전(코스는 seed로 모두 똑같이) ---------- */
+const mul32 = a => () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+function kartCourse(seed, D) {
+  const R = mul32(seed), p1 = R() * 6.28, p2 = R() * 6.28, p3 = R() * 6.28;
+  const amp = s => (0.2 + 0.32 * Math.min(1, s / D)) * Math.min(1, Math.max(0, (s - 20) / 80));
+  const c = s => amp(s) * (0.62 * Math.sin(2 * Math.PI * s / 240 + p1) + 0.28 * Math.sin(2 * Math.PI * s / 95 + p2) + 0.1 * Math.sin(2 * Math.PI * s / 41 + p3));
+  const w = s => 0.42 - 0.12 * Math.min(1, s / D);
+  const obs = []; for (let s = 90; s < D - 40; s += 38 + R() * 48) { const boost = R() < 0.22; obs.push({ s, x: c(s) + (R() * 2 - 1) * w(s) * 0.65, b: boost, hit: false }); }
+  return { c, w, obs };
+}
+let KS = null; // 이 판의 내 카트 상태(다시 그려도 유지)
+R.kart = g => {
+  if (g.phase === 'intro' || g.phase === 'count') return sideIntro(g, '굽이굽이 카트 레이스', '화면 왼쪽·오른쪽을 꾹 눌러 핸들을 돌려요. 잔디는 느려지고 🔶콘에 부딪히면 멈칫, 노란 화살표는 부스터! 우리 팀 평균 거리가 점수예요');
+  if (g.phase === 'rev') return sideResult(g, `<p style="margin:0">${g.place ? `완주 ${g.place}등 · ${(g.ms / 1000).toFixed(1)}초` : `내 거리 ${Math.round((KS?.s ?? g.prog) / g.D * 100)}%`}</p>`);
+  if (g.place) { app.innerHTML = result(true, 0, `완주 ${g.place}등!`, '', `${(g.ms / 1000).toFixed(1)}초`, `우리 팀 평균 <b id="ktp">${g.tpct}</b>% · 지금 <b id="ktr">${g.tpos}</b>위 · 팀원을 응원해 주세요`); return; }
+  if (!KS || KS.seed !== g.seed) { const co = kartCourse(g.seed, g.D); KS = { seed: g.seed, co, s: g.prog || 0, x: co.c(g.prog || 0), v: 0, spin: 0, boost: 0, sent: 0, fin: false, msg: '', msgT: 0 }; }
+  app.innerHTML = `<div class="gbar"><span class="gname">${esc(g.name)}</span><span class="pill" style="background:${sideCol(g)};color:#111">${sideName(g)}</span>${timerPill()}</div>
+  <div class="khud"><div><b id="kpc">0</b><small>% 내 거리</small></div><div><b id="kv">0</b><small>km/h</small></div><div><b id="ktp">${g.tpct}</b><small>% 팀 <span id="ktr">${g.tpos}</span>위</small></div></div>
+  <div class="kzone" id="kz"><canvas id="kc"></canvas><p id="kmsg"></p></div>
+  <div class="kbtns"><button id="kL" aria-label="왼쪽">◀<small>왼쪽</small></button><button id="kR" aria-label="오른쪽">▶<small>오른쪽</small></button></div>`;
+  const cv = $('#kc'), z = $('#kz'), ctx = cv.getContext('2d'), co = KS.co, D = g.D, V = g.V; let held = { L: 0, R: 0 }, last = performance.now();
+  const fit = () => { const r = z.getBoundingClientRect(), d = Math.min(2, devicePixelRatio || 1); cv.width = Math.round(r.width * d); cv.height = Math.round(r.height * d); cv.style.width = r.width + 'px'; cv.style.height = r.height + 'px'; };
+  fit();
+  const hold = (k, on) => e => { e.preventDefault(); held[k] = on; $(k === 'L' ? '#kL' : '#kR').classList.toggle('on', !!on); if (on) buzz(6); };
+  for (const [id, k] of [['#kL', 'L'], ['#kR', 'R']]) { const b = $(id); b.addEventListener('pointerdown', hold(k, 1)); for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(ev, hold(k, 0)); }
+  z.addEventListener('pointerdown', e => { const r = z.getBoundingClientRect(); hold(e.clientX < r.left + r.width / 2 ? 'L' : 'R', 1)(e); z.setPointerCapture?.(e.pointerId); });
+  for (const ev of ['pointerup', 'pointercancel']) z.addEventListener(ev, e => { held.L = held.R = 0; $('#kL').classList.remove('on'); $('#kR').classList.remove('on'); });
+  const key = on => e => { if (e.key === 'ArrowLeft') held.L = on; if (e.key === 'ArrowRight') held.R = on; };
+  const kd = key(1), ku = key(0); addEventListener('keydown', kd); addEventListener('keyup', ku); loops.push({ off: () => { removeEventListener('keydown', kd); removeEventListener('keyup', ku); } });
+  const say = (m, t = 900) => { KS.msg = m; KS.msgT = performance.now() + t; };
+  const frame = () => {
+    const T = performance.now(), dt = Math.min(0.08, (T - last) / 1000); last = T; const k = KS;
+    if (P?.game?.phase === 'go' && !k.fin) {
+      const st = (held.R ? 1 : 0) - (held.L ? 1 : 0); k.x = Math.max(-1.15, Math.min(1.15, k.x + st * 1.25 * dt)); k.st = st;
+      const off = Math.abs(k.x - co.c(k.s)) > co.w(k.s); k.spin = Math.max(0, k.spin - dt); k.boost = Math.max(0, k.boost - dt);
+      const tgt = k.spin > 0 ? V * 0.25 : k.boost > 0 ? V * 1.28 : off ? V * 0.4 : V; k.v += (tgt - k.v) * Math.min(1, dt * (k.v < tgt ? 0.9 : 2.6));
+      if (off && !k.wasOff) say('잔디! 길로 돌아가요', 700); k.wasOff = off;
+      const s0 = k.s; k.s = Math.min(D, k.s + k.v * dt);
+      for (const o of co.obs) if (!o.hit && o.s > s0 && o.s <= k.s && Math.abs(k.x - o.x) < (o.b ? 0.13 : 0.09)) { o.hit = true; if (o.b) { k.boost = 1.3; say('부스터!'); buzz(20); } else { k.spin = 0.7; k.v = V * 0.3; say('콘에 쾅!'); buzz([40, 30, 40]); } }
+      if (k.s >= D) { k.fin = true; sock.emit('kart', { s: D }); say('결승선 통과!', 3000); buzz(WIN_B); }
+      else if (T - k.sent > 250) { k.sent = T; sock.emit('kart', { s: k.s }); }
+    }
+    draw(); const pc = $('#kpc'), kv = $('#kv'), m = $('#kmsg'); if (pc) pc.textContent = Math.floor(k.s / D * 100); if (kv) kv.textContent = Math.round(k.v * 3.6 * 2.4); if (m) { m.textContent = T < k.msgT ? k.msg : ''; m.classList.toggle('on', T < k.msgT); }
+  };
+  const col = getComputedStyle(document.body).getPropertyValue((sideCol(g).match(/--[\w-]+/) || ['--sun'])[0]).trim() || '#ffd23f';
+  const draw = () => {
+    const W = cv.width, H = cv.height, k = KS, ky = H * 0.8, ppm = H * 0.8 / 62, sc = W * 0.62, cam = k.x * 0.55 + co.c(k.s) * 0.45, X = u => W / 2 + (u - cam) * sc;
+    ctx.fillStyle = '#3f8f4a'; ctx.fillRect(0, 0, W, H);
+    const step = Math.max(3, Math.round(H / 140));
+    for (let y = 0; y < H; y += step) { const ss = k.s + (ky - y) / ppm; if (ss < -20) continue; const c = co.c(Math.max(0, ss)), w = co.w(Math.max(0, ss)), l = X(c - w), r = X(c + w), band = Math.floor(ss / 6) % 2 === 0;
+      ctx.fillStyle = band ? '#468f50' : '#3b8445'; ctx.fillRect(0, y, W, step);
+      ctx.fillStyle = band ? '#e8e8ee' : '#e0454a'; ctx.fillRect(l - W * 0.018, y, W * 0.018, step); ctx.fillRect(r, y, W * 0.018, step);
+      ctx.fillStyle = '#4a4f63'; ctx.fillRect(l, y, r - l, step);
+      if (Math.floor(ss / 4) % 2 === 0) { ctx.fillStyle = 'rgba(255,255,255,.55)'; ctx.fillRect(X(c) - W * 0.006, y, W * 0.012, step); }
+      if (ss >= D && ss < D + 6) { const n = 10, cw = (r - l) / n; for (let i = 0; i < n; i++) { ctx.fillStyle = (i + Math.floor((ss - D) / 2)) % 2 ? '#fff' : '#14121c'; ctx.fillRect(l + i * cw, y, cw + 1, step); } } }
+    for (const o of co.obs) { const y = ky - (o.s - k.s) * ppm; if (y < -40 || y > H + 40 || o.hit && !o.b) continue; const x = X(o.x), u = W * 0.045;
+      if (o.b) { ctx.fillStyle = 'rgba(255,210,63,.9)'; for (let j = 0; j < 2; j++) { ctx.beginPath(); ctx.moveTo(x - u, y + u * 0.6 - j * u * 0.9); ctx.lineTo(x, y - u * 0.4 - j * u * 0.9); ctx.lineTo(x + u, y + u * 0.6 - j * u * 0.9); ctx.lineTo(x + u, y + u * 1.1 - j * u * 0.9); ctx.lineTo(x, y + u * 0.1 - j * u * 0.9); ctx.lineTo(x - u, y + u * 1.1 - j * u * 0.9); ctx.fill(); } }
+      else { ctx.fillStyle = '#ff7a1a'; ctx.beginPath(); ctx.moveTo(x, y - u * 1.2); ctx.lineTo(x + u * 0.7, y + u * 0.5); ctx.lineTo(x - u * 0.7, y + u * 0.5); ctx.fill(); ctx.fillStyle = '#fff'; ctx.fillRect(x - u * 0.38, y - u * 0.25, u * 0.76, u * 0.22); } }
+    const cx = X(k.x), cw = W * 0.11, ch = cw * 1.6, tilt = (k.st || 0) * 0.18 + (k.spin > 0 ? Math.sin(k.spin * 30) * 0.5 : 0);
+    ctx.save(); ctx.translate(cx, ky); ctx.rotate(tilt); ctx.fillStyle = 'rgba(0,0,0,.3)'; ctx.fillRect(-cw / 2 + 4, -ch / 2 + 8, cw, ch);
+    ctx.fillStyle = '#14121c'; for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) ctx.fillRect(a * cw * 0.5 - (a > 0 ? 0 : cw * 0.18), b * ch * 0.3 - ch * 0.1, cw * 0.18, ch * 0.22);
+    ctx.fillStyle = col; ctx.beginPath(); ctx.roundRect ? ctx.roundRect(-cw * 0.4, -ch / 2, cw * 0.8, ch, cw * 0.3) : ctx.rect(-cw * 0.4, -ch / 2, cw * 0.8, ch); ctx.fill();
+    ctx.fillStyle = 'rgba(20,18,40,.75)'; ctx.fillRect(-cw * 0.26, -ch * 0.22, cw * 0.52, ch * 0.2); if (k.boost > 0) { ctx.fillStyle = 'rgba(255,170,40,.9)'; ctx.beginPath(); ctx.moveTo(-cw * 0.25, ch / 2); ctx.lineTo(0, ch / 2 + ch * (0.35 + Math.random() * 0.3)); ctx.lineTo(cw * 0.25, ch / 2); ctx.fill(); }
+    ctx.restore();
+  };
+  loops.push(setInterval(frame, 16)); addEventListener('resize', fit, { once: true });
+};
+/* ---------- 낙하산 과녁 착지 ---------- */
+const skyPos = (g, at) => { const x = (g.x ?? 0) + (g.vx ?? 0) * Math.min(0.4, (Date.now() - at) / 1000); return Math.max(-1.5, Math.min(1.5, x)); };
+const skyL = x => (Math.max(-1.5, Math.min(1.5, x)) + 1.5) / 3 * 100;
+const windTxt = w => `${w < 0 ? '← 왼쪽으로' : '오른쪽으로 →'} ${Math.abs(w) < 0.3 ? '약함' : Math.abs(w) < 0.55 ? '보통' : '강함'}`;
+R.sky = g => {
+  if (g.phase === 'intro') return sideIntro(g, '낙하산 과녁 착지', '라운드마다 팀 대표 한 명이 내려와요. 대표는 ◀ ▶를 꾹 눌러 바람을 이기고 과녁 한가운데로! 팀원은 큰 소리로 방향을 알려 주세요');
+  if (g.phase === 'count') { app.innerHTML = `<div class="card center" style="flex:1;background:${sideCol(g)};color:#24104f"><div class="note" style="color:#24104f">${g.round}라운드 · ${sideName(g)}</div>${g.isRep ? `<div class="big">내가 대표!</div><p style="margin:0">곧 뛰어내려요. ◀ ▶를 꾹 눌러 바람을 이기고 과녁 가운데로!</p>` : `<div class="mid">우리 팀 대표</div><div class="big">${esc(g.repName || '-')}</div><p style="margin:0">큰 화면을 보며 "왼쪽!", "그대로!" 외쳐 주세요</p>`}</div>`; if (g.isRep) buzzOnce('skyrep' + g.round, [60, 40, 60]); return; }
+  if (g.phase === 'rev') { const l = g.land; if (g.isRep && l) buzzOnce('skyl' + g.round, l.pts >= 70 ? WIN_B : l.pts ? OK_B : NO_B);
+    app.innerHTML = `<div class="res ${l?.pts >= 50 ? 'good' : l?.pts ? 'pick' : 'bad'}" style="--c:${sideCol(g)}"><div class="em">🪂</div><div class="w">${l ? (l.pts ? `${l.pts}점 착지!` : '과녁 밖에 착지…') : '이번 라운드 대표 없음'}</div><div class="ans">${esc(g.repName || '')}${g.isRep && l?.pts ? ` · 내 점수 +${l.pts * 3}` : ''}</div><p>${sideName(g)} 누적 ${g.tot}점 · 지금 ${g.tpos}위${g.last ? ' · 곧 최종 결과' : ''}</p></div>`; return; }
+  const at = pAt;
+  app.innerHTML = `<div class="gbar"><span class="gname">${esc(g.name)}</span><span class="pill">${g.round} / ${g.rounds}</span>${timerPill()}</div>
+  <div class="skyw" id="sw">바람 ${windTxt(g.wind)}</div>
+  <div class="skyz" id="sz" style="--c:${sideCol(g)}"><i class="ring"></i><i class="shadow" id="shd" style="left:${skyL(g.x)}%"></i><div class="chute" id="ch" style="left:${skyL(g.x)}%;top:0"><span>🪂</span></div></div>
+  ${g.isRep ? `<div class="kbtns"><button id="sL">◀<small>왼쪽으로</small></button><button id="sR">▶<small>오른쪽으로</small></button></div>` : `<p class="note" style="text-align:center;margin:0;font-size:17px">우리 팀 대표 <b>${esc(g.repName || '')}</b> 님에게 방향을 외쳐 주세요!</p>`}`;
+  if (g.isRep) { let d = 0; const set = v => e => { e.preventDefault(); if (d === v) return; d = v; sock.emit('sky', { d }); $('#sL').classList.toggle('on', v < 0); $('#sR').classList.toggle('on', v > 0); if (v) buzz(8); };
+    for (const [id, v] of [['#sL', -1], ['#sR', 1]]) { const b = $(id); b.addEventListener('pointerdown', set(v)); for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(ev, set(0)); }
+    const kd = e => { if (e.key === 'ArrowLeft') set(-1)(e); if (e.key === 'ArrowRight') set(1)(e); }, ku = e => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') set(0)(e); };
+    addEventListener('keydown', kd); addEventListener('keyup', ku); loops.push({ off: () => { removeEventListener('keydown', kd); removeEventListener('keyup', ku); } }); }
+  loops.push(setInterval(() => { const G = P?.game, ch = $('#ch'); if (!G || G.id !== 'sky' || !ch) return; const y = Math.max(0, Math.min(1, (Date.now() + offset - G.t0) / (G.fall * 1000)));
+    const lx = skyL(skyPos(G, pAt)) + '%', sh = $('#shd'); ch.style.left = lx; ch.style.top = (y * 78) + '%'; if (sh) { sh.style.left = lx; sh.style.opacity = 0.25 + y * 0.6; sh.style.transform = `translate(-50%,-50%) scale(${0.5 + y * 0.6})`; } const w = $('#sw'); if (w) w.textContent = '바람 ' + windTxt(G.wind); }, 30));
 };
 // 방탈출: 내 쪽지 + 자물쇠 입력
 R.escape = g => {
