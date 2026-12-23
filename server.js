@@ -74,7 +74,7 @@ function award(r, p, pts) { if (!p || !pts || r.game?.practice) return; // 연�
 const touch = r => { r.last = now(); r.dirtyH = true; r.dirtyP = true; saveSoon(); };
 
 /* ---------------- games ---------------- */
-const SEC = { quiz: 25, ox: 12, bal: 12, cho: 30, liarVote: 25, liarGuess: 20, run: 30, tug: 20, math: 10, sync: 7, rps: 7, bak: 35, flip: 40, cube: 60, match: 45, escape: 600, kart: 60, sky: 9 };
+const SEC = { quiz: 25, ox: 12, bal: 12, cho: 30, liarVote: 25, liarGuess: 20, run: 30, tug: 20, math: 10, sync: 7, rps: 7, bak: 35, flip: 40, cube: 60, match: 45, escape: 600, kart: 60, sky: 9, curl: 60, arch: 60, bowl: 60, bat: 75 };
 const GAMES = {
   quiz: { name: '스피드 넌센스 퀴즈', type: 'q' }, ox: { name: 'OX 상식 서바이벌', type: 'q' }, bal: { name: '밸런스 투표', type: 'q' },
   cho: { name: '초성 퀴즈', type: 'q' }, liar: { name: '라이어 찾기' },
@@ -82,7 +82,8 @@ const GAMES = {
   math: { name: '스피드 암산 배틀', type: 'q' }, sync: { name: '팀 싱크 밸런스', type: 'q' }, rps: { name: '단체 가위바위보' },
   bak: { name: '하늘 박 터뜨리기' }, flip: { name: '컬러 판 뒤집기 배틀' },
   cube: { name: '큐브 맞추기' }, match: { name: '성냥개비 옮기기' }, escape: { name: '방탈출 팀 미션' },
-  kart: { name: '굽이굽이 카트 레이스' }, sky: { name: '낙하산 과녁 착지' }
+  kart: { name: '굽이굽이 카트 레이스' }, sky: { name: '낙하산 과녁 착지' },
+  curl: { name: '모션 컬링' }, arch: { name: '모션 양궁' }, bowl: { name: '모션 볼링' }, bat: { name: '모션 야구 홈런 더비' }
 };
 /* ---- 큐브 맞추기: 3x3 판의 줄을 밀어 목표 무늬와 똑같이 ---- */
 function cubeMove(b, m) {
@@ -205,7 +206,7 @@ function startGame(r, id, opt = {}) {
   if (id === 'draw') { g.phase = 'ready'; g.exclude = opt.exclude !== false; }
   if (id === 'sync') { g.syncSum = new Map(); g.syncN = new Map(); }
   if (id === 'rps') { g.round = 0; g.rounds = 3; makeSides(r, g); g.wins = Array(g.sideN.length).fill(0); }
-  if (id === 'bak' || id === 'flip' || id === 'kart') makeSides(r, g);
+  if (id === 'bak' || id === 'flip' || id === 'kart' || SPORT[id]) makeSides(r, g);
   if (id === 'sky') { makeSides(r, g); g.round = 0; g.rounds = 3; g.tot = Array(g.sideN.length).fill(0); g.rk = new Map(); g.sec = Math.min(15, Math.max(5, g.sec)); }
   if (id === 'escape') { const L = scenOf(r); g.sc = L.find(x => x.id === opt.sc) || L[0]; g.name = (isCh(r) ? '성경 방탈출 · ' : '방탈출 · ') + g.sc.name; }
   if (id === 'cube' || id === 'match') { g.round = 0; g.rounds = 3; g.sum = new Map(); g.kind = ['eq', 'shape', 'mix'].includes(opt.kind) ? opt.kind : 'mix'; g.used = new Set(); }
@@ -495,12 +496,59 @@ function skyLand(r) {
 }
 setInterval(() => { for (const r of rooms.values()) if (r.game?.id === 'sky' && r.game.phase === 'go') try { skyStep(r); } catch (e) { console.error('sky', e); } }, 50);
 
+/* ---- 휴대폰 모션 스포츠 4종(컬링·양궁·볼링·야구): 휴대폰을 밀고·기울이고·휘둘러서. 각자 정해진 횟수만큼, 팀원 평균 점수로 승부 ----
+   휴대폰은 힘·방향·타이밍만 보내고, 결과(점수·공이 간 자리)는 서버가 계산. 화면이 없는 사람도 0점으로 평균에 들어가 인원 차이가 공평 */
+const SPORT = { curl: { n: 3, u: '점', x: 2 }, arch: { n: 3, u: '점', x: 15 }, bowl: { n: 3, u: '핀', x: 12 }, bat: { n: 5, u: '점', x: 25 } };
+const gau = () => { let u = 0; for (let i = 0; i < 6; i++) u += Math.random(); return (u - 3) / 1.22; }; // 대략 표준정규
+const clamp = (v, a, b) => Math.max(a, Math.min(b, +v || 0));
+const r2 = v => Math.round(v * 1000) / 1000;
+const PINS = [[0, 0], [-0.12, 1], [0.12, 1], [-0.24, 2], [0, 2], [0.24, 2], [-0.36, 3], [-0.12, 3], [0.12, 3], [0.36, 3]]; // 볼링 핀 좌우 위치·줄
+function spNext(g, t) { // 다음 한 번의 조건(컬링: 얼음 휨, 양궁: 바람)을 미리 정해 휴대폰에 보여 줌
+  const R = Math.random, sg = () => (R() < 0.5 ? -1 : 1);
+  if (g.id === 'curl') g.cond.set(t, r2(sg() * (0.15 + R() * 0.4)));
+  if (g.id === 'arch') g.cond.set(t, r2(sg() * (0.05 + R() * 0.25)));
+}
+function spGo(r) { const g = r.game; g.phase = 'go'; g.t0 = now(); g.endsAt = now() + g.sec * 1000; g.sh = new Map(); g.feed = []; g.seq = 0; g.cond = new Map(); g.pitch = new Map(); g.lt = new Map();
+  for (const [t] of g.side) spNext(g, t); setTimer(r, g.sec * 1000, () => spEnd(r)); }
+const spMine = (g, t) => g.sh?.get(t) || [];
+const spTot = (g, t) => spMine(g, t).reduce((a, x) => a + x.pts, 0);
+const spAvg = (g, s) => { let sum = 0; for (const [t, x] of g.side) if (x === s) sum += spTot(g, t); return g.sideN[s] ? Math.round(sum / g.sideN[s] * 10) / 10 : 0; };
+function spEnd(r) { const g = r.game; if (g.phase !== 'go') return; clearTimeout(r.timer); g.phase = 'rev'; g.endsAt = undefined;
+  const av = g.sideN.map((_, s) => spAvg(g, s)), best = Math.max(...av); g.win = av.map((v, s) => v === best && best > 0 ? s : -1).filter(s => s >= 0);
+  for (const s of g.win) sideAward(r, g, s, 300); }
+function spShot(g, t, m) { // 한 번 던진(쏜·친) 결과
+  const id = g.id;
+  if (id === 'curl') { // pw: 미는 힘 0~1(0.6이 하우스 가운데), ax: 휴대폰 기울기로 정한 방향 -1~1. 얼음 휨(d)만큼 옆으로 흘러감
+    const d = g.cond.get(t) || 0, pw = clamp(m.pw, 0, 1), ax = clamp(m.ax, -1, 1);
+    const x = ax * 0.9 + d + gau() * 0.06, y = (pw - 0.6) * 4 + gau() * 0.06, dist = Math.hypot(x, y);
+    const pts = dist <= 0.15 ? 100 : dist <= 0.4 ? 60 : dist <= 0.7 ? 30 : dist <= 1 ? 10 : 0;
+    return { x: r2(x), y: r2(y), d, pts, hint: y > 0.4 ? 'far' : y < -0.4 ? 'short' : '' }; }
+  if (id === 'arch') { // x·y: 조준점(과녁 반지름 1), dr: 활을 당긴 시간(초). 덜 당기면 화살이 처짐. 바람(w)만큼 옆으로
+    const w = g.cond.get(t) || 0, dr = clamp(m.dr, 0, 10), drop = dr < 0.7 ? (0.7 - dr) * 0.9 : 0;
+    const x = clamp(m.x, -1.6, 1.6) + w + gau() * 0.05, y = clamp(m.y, -1.6, 1.6) - drop + gau() * 0.05, dist = Math.hypot(x, y);
+    return { x: r2(x), y: r2(y), w, pts: dist < 1 ? 10 - Math.floor(dist * 10) : 0 }; }
+  if (id === 'bowl') { // x: 놓는 자리 -1~1, a: 굴리는 방향, v: 속도 0~1
+    const x0 = clamp(m.x, -0.9, 0.9), a = clamp(m.a, -1, 1), v = clamp(m.v, 0, 1), ix = x0 + a * 0.8 + gau() * 0.05;
+    if (Math.abs(ix) > 0.6) return { x0: r2(x0), ix: r2(Math.sign(ix) * 0.75), v: r2(v), pins: 0, mask: 0, pts: 0, gut: 1 };
+    const q = Math.exp(-(((Math.abs(ix) - 0.17) / 0.15) ** 2)) * (v < 0.2 ? 0.75 : 1); // 한가운데(1번 핀 정면)보다 살짝 옆(포켓)이 스트라이크 자리
+    let pins = Math.round(clamp(10 * q + 0.6 + gau() * 1.4, 0, 10)); if (pins >= 9 && Math.random() < q * q * 0.75) pins = 10;
+    const order = PINS.map((p, i) => ({ i, d: Math.abs(p[0] - ix) - (3 - p[1]) * 0.02 + Math.random() * 0.12 })).sort((a, b) => a.d - b.d);
+    let mask = 0; order.slice(0, pins).forEach(o => mask |= 1 << o.i);
+    return { x0: r2(x0), ix: r2(ix), v: r2(v), pins, mask, pts: pins + (pins === 10 ? 5 : 0) }; }
+  if (id === 'bat') { // e: 공이 홈에 온 순간과 휘두른 순간의 차이(ms, -면 빨리 휘두름). null이면 헛스윙·안 휘두름
+    const e = m.e == null ? null : clamp(m.e, -2000, 2000), ae = e == null ? 1e9 : Math.abs(e);
+    const res = ae <= 40 ? 'hr' : ae <= 80 ? '2b' : ae <= 130 ? '1b' : ae <= 190 ? 'foul' : 'k';
+    const pts = { hr: 4, '2b': 2, '1b': 1, foul: 0, k: 0 }[res], ang = res === 'k' ? 0 : clamp(-(e || 0) / 3, -60, 60) + gau() * 8;
+    const dist = { hr: 125 + Math.random() * 35, '2b': 80 + Math.random() * 20, '1b': 45 + Math.random() * 25, foul: 40 + Math.random() * 40, k: 0 }[res];
+    return { res, e: e == null ? null : Math.round(e), ang: r2(res === 'foul' ? Math.sign(ang || 1) * (52 + Math.random() * 20) : clamp(ang, -42, 42)), dist: Math.round(dist), pts }; }
+}
+
 /* ---------------- host actions ---------------- */
 function hostAction(r, m, sock) {
   const g = r.game, a = m.a;
   switch (a) {
     case 'start': { const e = startGame(r, m.game, m.opt || {}); if (e) return e; const ng = r.game; if (GAMES[ng.id].type === 'q') openQ(r); break; }
-    case 'practice': { const PR = ['tug', 'bak', 'flip', 'rps', 'kart', 'sky', 'run', 'cube', 'match', 'ten', 'react']; if (g && g.phase === 'intro' && PR.includes(g.id)) { g.practice = true; return hostAction(r, { a: 'next' }, sock); } break; }
+    case 'practice': { const PR = ['tug', 'bak', 'flip', 'rps', 'kart', 'sky', 'run', 'cube', 'match', 'ten', 'react', 'curl', 'arch', 'bowl', 'bat']; if (g && g.phase === 'intro' && PR.includes(g.id)) { g.practice = true; return hostAction(r, { a: 'next' }, sock); } break; }
     case 'next':
       if (!g) break;
       if (g.practice && (g.phase === 'rev' || g.phase === 'end')) { const e = startGame(r, g.id, g.opt || {}); if (e) return e; break; } // 연습 끝 → 같은 설정으로 본 게임 첫 화면
@@ -522,6 +570,7 @@ function hostAction(r, m, sock) {
       else if (g.id === 'rps') { if (g.phase === 'intro' || (g.phase === 'rev' && !g.last)) rpsRound(r); else if (g.phase === 'go') rpsEnd(r); else if (g.phase === 'rev') sideEndRank(r, g, s => g.wins[s] + '승'); }
       else if (g.id === 'escape') { if (g.phase === 'intro') countdown(r, () => escGo(r)); else if (g.phase === 'go') escEnd(r); else if (g.phase === 'rev') { endGame(r); g.rank = g.order.map((s, i) => ({ n: g.sideNames[s] + ` (${g.sideN[s]}명)`, s: escTime(g, s) != null ? mmss(escTime(g, s)) : `자물쇠 ${g.prog[s]}/${g.sc.locks.length}`, team: g.sideC[s] })); g.sideRank = true; } }
       else if (g.id === 'bak') { if (g.phase === 'intro') countdown(r, () => bakGo(r)); else if (g.phase === 'go') bakEnd(r); else if (g.phase === 'rev') sideEndRank(r, g, s => bakPct(g, s) + '%'); }
+      else if (SPORT[g.id]) { if (g.phase === 'intro') countdown(r, () => spGo(r)); else if (g.phase === 'go') spEnd(r); else if (g.phase === 'rev') sideEndRank(r, g, s => spAvg(g, s) + SPORT[g.id].u); }
       else if (g.id === 'kart') { if (g.phase === 'intro') countdown(r, () => kartGo(r)); else if (g.phase === 'go') kartEnd(r); else if (g.phase === 'rev') sideEndRank(r, g, s => kartPct(g, s) + '%'); }
       else if (g.id === 'sky') { if (g.phase === 'intro' || (g.phase === 'rev' && !g.last)) skyRound(r); else if (g.phase === 'rev') { const best = Math.max(...g.tot); g.win = g.tot.map((v, s) => v === best && best > 0 ? s : -1).filter(s => s >= 0); for (const s of g.win) sideAward(r, g, s, 300); sideEndRank(r, g, s => g.tot[s] + '점'); } }
       else if (g.id === 'flip') { if (g.phase === 'intro') countdown(r, () => flipGo(r)); else if (g.phase === 'go') flipEnd(r); else if (g.phase === 'rev') { const c = flipCount(g); sideEndRank(r, g, s => c[s] + '칸'); } }
@@ -627,7 +676,10 @@ function hostView(r, full) {
   if (g.id === 'tug' && g.side) { G_.sideN = g.sideN; G_.sideNames = g.sideNames; G_.pos = g.pull ? tugCalc(r) : 0; G_.win = g.win; G_.pull = g.pull; }
   if (g.id === 'ten') { G_.round = g.round; G_.rounds = g.rounds; G_.top = g.top; G_.done = g.res?.size || 0; G_.last = g.last; G_.teams = g.teams; G_.perfect = g.perfect; G_.endsAt = undefined; }
   if (g.id === 'react') { G_.round = g.round; G_.rounds = g.rounds; G_.top = g.top; G_.done = g.res?.size || 0; G_.fouls = g.fouls?.size || 0; G_.last = g.last; }
-  if (g.side && (g.id === 'rps' || g.id === 'bak' || g.id === 'flip' || g.id === 'kart' || g.id === 'sky')) { G_.sideNames = g.sideNames; G_.sideC = g.sideC; G_.sideN = g.sideN; G_.win = g.win; }
+  if (SPORT[g.id] && g.sh) { G_.t0 = g.t0; G_.avg = g.sideN.map((_, s) => spAvg(g, s)); G_.u = SPORT[g.id].u; G_.nshot = SPORT[g.id].n; G_.feed = g.feed.slice(-40);
+    G_.done = g.sideN.map(() => 0); for (const [t, a] of g.sh) { const s = g.side.get(t); if (s != null) G_.done[s] += a.length; }
+    G_.top = [...g.sh].map(([t, a]) => ({ n: r.players.get(t)?.name || '?', v: a.reduce((x, y) => x + y.pts, 0), c: g.sideC[g.side.get(t)] })).sort((a, b) => b.v - a.v).slice(0, 6); }
+  if (g.side && (g.id === 'rps' || g.id === 'bak' || g.id === 'flip' || g.id === 'kart' || g.id === 'sky' || SPORT[g.id])) { G_.sideNames = g.sideNames; G_.sideC = g.sideC; G_.sideN = g.sideN; G_.win = g.win; }
   if (g.id === 'kart' && g.prog) { G_.pct = g.sideN.map((_, s) => kartPct(g, s)); G_.fn = g.sideN.map((_, s) => g.fin.filter(f => g.side.get(f.t) === s).length);
     G_.top = [...g.prog].sort((a, b) => b[1] - a[1]).slice(0, 6).map(([t, v]) => ({ n: r.players.get(t)?.name || '?', v: Math.min(100, Math.round(v / KART_D * 100)), c: g.sideC[g.side.get(t)] }));
     G_.finish = g.fin.slice(0, 10).map(f => r.players.get(f.t)?.name || '?'); }
@@ -686,7 +738,9 @@ function playerView(r, p) {
     const pc = g.sideN.map((_, x) => kartPct(g, x)); G_.tpct = pc[s]; G_.tpos = pc.filter(v => v > pc[s]).length + 1; G_.nt = g.sideN.filter(n => n).length; }
   if (g.id === 'sky') { G_.round = g.round; G_.rounds = g.rounds; G_.fall = g.sec; G_.last = g.last;
     if (g.rep) { const s = sideOf(r, g, p); G_.tot = g.tot[s]; G_.isRep = g.rep[s] === p.token; G_.repName = g.rep[s] ? r.players.get(g.rep[s])?.name || '?' : null; G_.x = Math.round(g.x[s] * 1000) / 1000; G_.vx = Math.round(g.vx[s] * 1000) / 1000; G_.wind = Math.round(skyWind(g, now()) * 100) / 100; G_.t0 = g.t0; G_.sx = g.sx; G_.land = g.land?.[s] || null; G_.steer = g.steer[s]; G_.tpos = g.tot.filter(v => v > g.tot[s]).length + 1; } }
-  if (g.side && (g.id === 'rps' || g.id === 'bak' || g.id === 'flip' || g.id === 'kart' || g.id === 'sky')) { const s = g.side.get(p.token); G_.side = s; G_.sideNames = g.sideNames; G_.sideC = g.sideC; G_.win = g.win; }
+  if (SPORT[g.id] && g.sh) { const s = sideOf(r, g, p), av = g.sideN.map((_, x) => spAvg(g, x)); G_.n = SPORT[g.id].n; G_.u = SPORT[g.id].u; G_.mine = spMine(g, p.token); G_.tavg = av[s]; G_.tpos = av.filter(v => v > av[s]).length + 1;
+    G_.cond = g.cond.get(p.token); const pt = g.pitch.get(p.token); if (pt) G_.pitch = { at: pt.at, fl: pt.fl, kmh: pt.kmh, k: pt.k }; }
+  if (g.side && (g.id === 'rps' || g.id === 'bak' || g.id === 'flip' || g.id === 'kart' || g.id === 'sky' || SPORT[g.id])) { const s = g.side.get(p.token); G_.side = s; G_.sideNames = g.sideNames; G_.sideC = g.sideC; G_.win = g.win; }
   if (g.id === 'rps') { G_.round = g.round; G_.rounds = g.rounds; G_.hand = g.hands?.get(p.token); if (g.res && G_.side !== undefined) { G_.teamHand = g.res.hand[G_.side]; G_.beat = g.res.beat[G_.side]; const mh = G_.teamHand; G_.lost = g.res.hand.filter((h, b) => b !== G_.side && h && mh && BEATS[h] === mh).length; } G_.wins = g.wins?.[G_.side]; }
   if (g.id === 'escape') { G_.sc = g.sc.name; G_.intro = g.sc.intro; G_.nl = g.sc.locks.length;
     if (g.prog) { const s = sideOf(r, g, p), k = g.prog[s], L = g.sc.locks[k]; G_.side = s; G_.sideNames = g.sideNames; G_.sideC = g.sideC; G_.k = k; G_.ms = escTime(g, s); G_.rank = g.fin.findIndex(x => x.s === s) + 1; G_.pen = g.pen[s];
@@ -744,6 +798,17 @@ ACT.kart = (r, p, m, emit) => { const g = r?.game; if (!p || g?.id !== 'kart' ||
   v = Math.min(v, prev + KART_V * 1.35 * (T - lt) / 1000 + 1.5, KART_D); g.kt.set(p.token, T); if (v <= prev) return; g.prog.set(p.token, v);
   if (v >= KART_D) { g.fin.push({ t: p.token, ms: T - g.t0 }); markMe(r, p); if (g.fin.length >= connected(r).length) setTimer(r, 1500, () => kartEnd(r)); }
   r.dirtyLive = true; if (!g.lastP || T - g.lastP > 450) { g.lastP = T; r.dirtyP = true; } };
+ACT.sp = (r, p, m, emit) => { const g = r?.game; if (!p || !SPORT[g?.id] || g.phase !== 'go' || !g.sh || !m) return;
+  const s = sideOf(r, g, p), mine = spMine(g, p.token); if (mine.length >= SPORT[g.id].n || now() - (g.lt.get(p.token) || 0) < 1200) return; g.lt.set(p.token, now()); // 한 번 던지고 1.2초는 쉬기
+  if (g.id === 'bat') { const pt = g.pitch.get(p.token); if (!pt || now() < pt.at) return; g.pitch.delete(p.token); } // 공이 던져진 뒤에만 스윙 인정
+  const res = spShot(g, p.token, m); res.k = ++g.seq; mine.push(res); g.sh.set(p.token, mine); spNext(g, p.token);
+  award(r, p, res.pts * SPORT[g.id].x); g.feed.push({ ...res, s, n: p.name }); if (g.feed.length > 60) g.feed.shift();
+  emit('spr', res); markMe(r, p); r.dirtyP = true;
+  const all = connected(r).every(q => spMine(g, q.token).length >= SPORT[g.id].n); if (all) setTimer(r, 3500, () => spEnd(r)); };
+ACT.pitch = (r, p, m, emit) => { const g = r?.game; if (!p || g?.id !== 'bat' || g.phase !== 'go' || !g.sh) return; sideOf(r, g, p);
+  if (spMine(g, p.token).length >= SPORT.bat.n) return; const pt = g.pitch.get(p.token); if (pt && now() < pt.at + pt.fl + 1500) return; // 던진 공이 아직 날아오는 중
+  const R = Math.random, kmh = Math.round(110 + R() * 45), fl = Math.round(18.44 / (kmh / 3.6) * 1000 * 1.6); // 화면에서 보기 좋게 실제보다 조금 느리게
+  g.pitch.set(p.token, { at: now() + 1400 + Math.round(R() * 900), fl, kmh, k: (g.pk = (g.pk || 0) + 1) }); markMe(r, p); };
 ACT.sky = (r, p, m, emit) => { const g = r?.game; if (!p || g?.id !== 'sky' || g.phase !== 'go' || !g.rep) return;
   const s = sideOf(r, g, p); if (g.rep[s] !== p.token) return; g.steer[s] = Math.sign(+m?.d || 0); markMe(r, p); };
 ACT.esc = (r, p, m, emit) => { const g = r?.game; if (!p || g?.id !== 'escape' || g.phase !== 'go') return;
@@ -812,6 +877,13 @@ function botTick(r) {
       case 'bak': if (g.phase === 'go' && R() < 0.3) act(p, 'bak', { p: 0.15 + R() * 0.8, a: bakX(g, T + BAK_FLY) + (R() - 0.5) * 1.1 * miss, t: T }); break;
       case 'kart': if (g.phase === 'go' && g.prog) { const cur = g.prog.get(p.token) || 0; act(p, 'kart', { s: cur + KART_V * (0.45 + 0.45 * sk + (R() - 0.5) * 0.2) * 0.25 }); } break;
       case 'sky': if (g.phase === 'go' && g.rep) { const s = sideOf(r, g, p); if (g.rep[s] === p.token && R() < 0.5) { const left = Math.max(0, (g.endsAt - T) / 1000), pred = g.x[s] + g.vx[s] * Math.min(1.2, left); act(p, 'sky', { d: R() < miss * 0.25 ? pick([-1, 0, 1]) : Math.abs(pred) < 0.04 + miss * 0.1 ? 0 : -Math.sign(pred) }); } } break;
+      case 'curl': case 'arch': case 'bowl': case 'bat': if (g.phase === 'go' && g.sh && spMine(g, p.token).length < SPORT[g.id].n) {
+        const nt = once(p, 'sp' + spMine(g, p.token).length, () => T + 1500 + R() * 6000); if (T < nt) break; const c = g.cond.get(p.token) || 0, j = () => gau() * miss;
+        if (g.id === 'curl') act(p, 'sp', { pw: 0.6 + j() * 0.12, ax: -c / 0.9 + j() * 0.35 });
+        if (g.id === 'arch') act(p, 'sp', { x: -c + j() * 0.35, y: j() * 0.35, dr: 1 + R() });
+        if (g.id === 'bowl') act(p, 'sp', { x: 0.1 * Math.sign(R() - 0.5) + j() * 0.3, a: j() * 0.25, v: 0.5 + R() * 0.4 });
+        if (g.id === 'bat') { const pt = g.pitch.get(p.token); if (!pt) act(p, 'pitch', {}); else if (T > pt.at + pt.fl + 120) act(p, 'sp', { e: R() < 0.15 * miss ? null : Math.round(j() * 140) }); }
+      } break;
       case 'flip': if (g.phase === 'go' && R() < 0.7) { const s = sideOf(r, g, p), c = []; for (let i = 0; i < g.board.length; i++) if (g.board[i] !== s) c.push(i); if (c.length) act(p, 'flip', pick(c)); } break;
       case 'cube': if (g.phase === 'go' && !g.done.has(p.token)) { const at = once(p, 'cb' + g.round, () => R() < sk + 0.2 ? 6000 + R() * 25000 * miss : Infinity); if (T - g.t0 >= at) { const sol = once(p, 'cs' + g.round, () => cubeSolve(g.cubeS, g.cubeT)); if (sol) act(p, 'cube', sol); } } break;
       case 'match': if (g.phase === 'go' && !g.done.has(p.token)) { const at = once(p, 'mt' + g.round, () => R() < sk + 0.1 ? 6000 + R() * 25000 * miss : Infinity); if (T - g.t0 >= at) act(p, 'match', g.puz.sol); } break;

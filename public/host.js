@@ -9,6 +9,7 @@ let S = null, players = [], packs = {}, offset = 0, view = 'main', sound = store
 
 const CATS = [
   { k: ['팀'], n: '운동회 · 팀 대항', i: '🏅', d: '휴대폰으로 당기고 던지고 뒤집는 팀 대결', t: 0 },
+  { k: ['모션'], n: '휴대폰 모션 스포츠', i: '🎯', d: '휴대폰을 밀고·기울이고·휘둘러서 하는 스포츠 4종. 센서가 안 되는 폰은 화면 터치로', t: 3 },
   { k: ['퀴즈'], n: '퀴즈', i: '🧠', d: '상식 OX · 초성 · 암산, 넌센스는 한 가지만. 난이도를 고를 수 있어요', t: 4 },
   { k: ['마음'], n: '소통 · 마음 맞추기', i: '💬', d: '모두의 생각을 모으고 무대를 띄우는 게임', t: 2 },
   { k: ['퍼즐'], n: '두뇌 퍼즐', i: '🧩', d: '같은 문제를 모두 함께, 먼저 푼 순서대로 득점', t: 5 },
@@ -24,6 +25,10 @@ const GAMES = [
   { id: 'kart', k: '팀', n: '굽이굽이 카트 레이스', d: '휴대폰 화면 왼쪽·오른쪽을 꾹 눌러 굽은 길을 달린다. 잔디로 나가면 느려지고 콘에 부딪히면 멈칫, 화살표를 밟으면 부스터! 팀원 평균 거리로 겨뤄 인원 차이도 공평.', tm: [45, 60, 90], side: 1 },
   { id: 'sky', k: '팀', n: '낙하산 과녁 착지', d: '라운드마다 팀 대표 한 명이 낙하산을 타고 내려온다. 대표는 바람을 이기며 좌우로 조종하고, 팀원은 방향을 외쳐 준다. 과녁 가운데일수록 고득점, 3라운드 합계로 승부.', tm: [7, 9, 12], side: 1 },
   { id: 'run', k: '팀', n: '스피드 터치 릴레이', d: '왼발·오른발을 번갈아 연타하는 100m 레이스. 결승선을 먼저 통과한 순서대로 메달.', tm: [20, 30, 45] },
+  { id: 'curl', k: '모션', n: '모션 컬링', d: '휴대폰을 기울여 방향을 잡고 앞으로 쭉 밀어 스톤을 하우스 가운데로. 얼음이 휘는 쪽을 읽어야 고득점. 1인 3번, 팀원 평균 점수로 승부.', tm: [45, 60, 90], side: 1 },
+  { id: 'arch', k: '모션', n: '모션 양궁', d: '화면을 꾹 눌러 활을 당기고 휴대폰을 기울여 조준, 손을 떼면 발사. 손이 흔들리고 바람도 분다! 1인 3발, 팀원 평균 점수로 승부.', tm: [45, 60, 90], side: 1 },
+  { id: 'bowl', k: '모션', n: '모션 볼링', d: '자리를 잡고 휴대폰을 쥔 팔을 휘둘러 공을 굴린다. 기울기로 방향, 휘두르는 힘으로 속도. 1인 3번, 스트라이크는 보너스. 팀원 평균 핀으로 승부.', tm: [45, 60, 90], side: 1 },
+  { id: 'bat', k: '모션', n: '모션 야구 홈런 더비', d: '날아오는 공이 동그라미에 맞는 순간 휴대폰을 배트처럼 휘두르기. 타이밍이 정확할수록 홈런! 1인 5구, 팀원 평균 점수로 승부.', tm: [60, 75, 100], side: 1 },
   { id: 'ox', k: '퀴즈', n: 'OX 상식 서바이벌', d: '헷갈리는 상식 OX. 틀리면 탈락, 정답 공개 때 짧은 해설. 패자부활 가능.', tm: [8, 12, 16], q: 1, lv: 1 },
   { id: 'cho', k: '퀴즈', n: '초성 퀴즈', d: '분류 힌트와 초성만 보고 단어·속담·사자성어 입력. 오타 조금은 정답 인정.', tm: [20, 30, 40], q: 1, lv: 1 },
   { id: 'quiz', k: '퀴즈', n: '스피드 넌센스 퀴즈', d: '넌센스 문제의 답을 직접 입력(주관식). 먼저 맞힐수록 고득점, 공개 때 왜 그런지 해설.', tm: [15, 25, 35], q: 1, lv: 1 },
@@ -69,6 +74,7 @@ function gridSVG(st, hi) {
 const matchTask = g => g.kind === 'shape' ? `성냥개비 <b style="color:var(--sun)">${g.mn}개</b>를 옮겨 정사각형 <b style="color:var(--sun)">${g.mk}개</b>를 만드세요` : `성냥개비 <b style="color:var(--sun)">한 개</b>만 옮겨 식을 맞게!`;
 const matchPic = (g, st, hi) => g.kind === 'shape' ? gridSVG(st, hi) : eqSVG(st, hi);
 const QIDS = ['quiz', 'ox', 'bal', 'cho', 'math', 'sync'];
+const SPORTS = ['curl', 'arch', 'bowl', 'bat'];
 const LVN = ['섞어서', '쉬움', '보통', '어려움'];
 const HANDS = { R: '✊', S: '✌️', P: '🖐️' }, HN = { R: '바위', S: '가위', P: '보' };
 const FMT = { quiz: '질문 | 정답(비슷한 답은 /로 추가) | 해설 | 쉬움·보통·어려움', ox: '문장 | O 또는 X | 해설 | 쉬움·보통·어려움', cho: '정답 | 힌트(분류) | 쉬움·보통·어려움', bal: 'A 선택지 | B 선택지', liar: '# 카테고리, 다음 줄부터 단어' };
@@ -89,6 +95,7 @@ function liveFx(a, b) {
   if (y.id === 'bak') { if (sum(y.hits) > sum(x.hits)) SFX.pop(); (y.hits || []).forEach((h, i) => { if (h > (x.hits?.[i] || 0)) bakShake(i); }); (y.pct || []).forEach((p, i) => { if (p >= 100 && (x.pct?.[i] || 0) < 100) { SFX.boom(); confetti(140, TC(y.sideC?.[i])); } }); }
   if (y.id === 'flip' && y.board !== x.board) SFX.blip();
   if (y.id === 'kart' && (y.finish || []).length > (x.finish || []).length) SFX.ding();
+  if (SPORTS.includes(y.id) && y.feed) { const k0 = x.feed?.at(-1)?.k || 0, nw = y.feed.filter(f => f.k > k0); if (nw.some(f => f.pts >= (y.id === 'arch' ? 10 : y.id === 'curl' ? 100 : y.id === 'bowl' ? 15 : 4))) { SFX.ding(); if (Date.now() - (liveFx.cf || 0) > 10000) { liveFx.cf = Date.now(); confetti(24); } } else if (nw.length) SFX.pop(); } // 꽃가루는 10초에 한 번만
   if (y.id === 'tug' && sum(y.pull) > sum(x.pull)) SFX.pull();
   if (y.id === 'run' && (y.finish || []).length > (x.finish || []).length) SFX.ding();
   if ((y.id === 'cube' || y.id === 'match') && (y.solved || 0) > (x.solved || 0)) SFX.ding();
@@ -236,6 +243,7 @@ function primary(g) {
     cube: { intro: '1라운드 시작', go: '라운드 마감', rev: nextR },
     match: { intro: '1라운드 시작', go: '라운드 마감', rev: nextR }, flip: { intro: '시작!', go: '경기 종료', rev: '게임 결과' },
     liar: { show: g.turn < 0 ? '설명 시작' : g.turn + 1 >= g.turns ? '투표 시작' : '다음 사람', vote: '투표 마감', guess: '결과 공개', rev: '한 판 더' },
+    curl: { intro: '시작!', go: '경기 종료', rev: '게임 결과' }, arch: { intro: '시작!', go: '경기 종료', rev: '게임 결과' }, bowl: { intro: '시작!', go: '경기 종료', rev: '게임 결과' }, bat: { intro: '플레이 볼!', go: '경기 종료', rev: '게임 결과' },
     run: { intro: '출발!', go: '경기 종료', rev: '게임 결과' }, kart: { intro: '출발!', go: '경기 종료', rev: '게임 결과' },
     sky: { intro: '1라운드 시작', go: '', rev: nextR }, tug: { intro: '시작!', go: '경기 종료', rev: '게임 결과' },
     ten: { intro: '1라운드 시작', go: '라운드 마감', rev: nextR },
@@ -260,9 +268,13 @@ const INTRO = {
   cube: ['큐브 맞추기', ['▶는 가로줄, ▼는 세로줄을 한 칸씩 밀기', '큰 화면의 <b>목표 무늬</b>와 똑같이 만들기', '먼저 맞춘 순서대로 점수 · 3라운드']],
   match: ['성냥개비 옮기기', ['성냥개비를 눌러 집고, 놓을 자리를 누르기', '<b>수식</b>은 한 개만 옮겨 맞는 식으로', '<b>모양</b>은 정해진 개수만 옮겨 정사각형 맞추기']],
   ten: ['골든 타임 10.00', ['시작을 누르면 시계가 돌다가 <b>3초 뒤 사라져요</b>', '감으로 정확히 <b>10.00초</b>에 멈추기', '오차가 적을수록 고득점 · 3라운드']],
+  curl: ['모션 컬링', ['휴대폰을 <b>기울여</b> 방향 잡기', '버튼을 꾹 누른 채 <b>앞으로 쭉 밀고</b> 떼면 스톤 출발', '얼음이 휘는 쪽을 보고 반대로 · 1인 3번, <b>팀원 평균 점수</b>']],
+  arch: ['모션 양궁', ['화면을 <b>꾹 눌러</b> 활 당기기', '휴대폰을 <b>기울여</b> 조준점을 과녁 가운데로, 떼면 발사', '손 떨림과 바람까지 계산 · 1인 3발, <b>팀원 평균 점수</b>']],
+  bowl: ['모션 볼링', ['공을 좌우로 끌어 <b>자리 잡기</b>, 기울여 방향', '버튼을 꾹 누른 채 <b>팔을 휘두르고</b> 떼기', '스트라이크는 보너스 · 1인 3번, <b>팀원 평균 핀</b>']],
+  bat: ['모션 야구 홈런 더비', ['투수가 던진 공이 휴대폰 속으로 날아와요', '공이 <b>동그라미에 맞는 순간</b> 휴대폰을 휘두르기', '타이밍이 딱 맞으면 홈런 · 1인 5구, <b>팀원 평균 점수</b>']],
   react: ['반응속도 대결', ['휴대폰 화면이 <b>빨간색</b>이면 기다리기', '<b>초록색</b>으로 바뀌는 순간 터치!', '미리 누르면 그 라운드 실격 · 3라운드']]
 };
-const PRACTICE = ['tug', 'bak', 'flip', 'rps', 'kart', 'sky', 'run', 'cube', 'match', 'ten', 'react'];
+const PRACTICE = ['tug', 'bak', 'flip', 'rps', 'kart', 'sky', 'run', 'cube', 'match', 'ten', 'react', 'curl', 'arch', 'bowl', 'bat'];
 const phBtns = (a, b, on = 0) => `<div class="pbtn2"><i class="${on === 0 ? 'tapme' : ''}">${a}</i><i class="${on === 1 ? 'tapme' : ''}">${b}</i></div>`;
 function phonePrev(id) {
   const P = {
@@ -276,13 +288,17 @@ function phonePrev(id) {
     cube: `<div class="pcube">${'012312030'.split('').map(v => `<i style="background:${CUBEC[+v]}"></i>`).join('')}</div><div class="pgrow"></div>`,
     match: `<div class="pmatch">${eqSVG('0110000011111101101101'.padEnd(22, '0'))}</div><div class="pgrow"></div>`,
     ten: `<div class="pclock">?.??</div><i class="pbig tapme">멈춰!</i>`,
-    react: `<i class="preact tapme">지금!</i>`
+    react: `<i class="preact tapme">지금!</i>`,
+    curl: `<div class="psport pcurl"><i class="phouse"></i><i class="pstone"></i></div><i class="pbig tapme">🥌 쭉 밀기</i>`,
+    arch: `<div class="psport parch"><i class="ptarget"></i><i class="pcross"></i></div><div class="pgrow" style="text-align:center;font-size:11px">꾹 눌러 당기고 떼면 발사</div>`,
+    bowl: `<div class="psport pbowl"><i class="ppins">▲▲▲▲</i><i class="pball"></i></div><i class="pbig tapme">🎳 휘두르기</i>`,
+    bat: `<div class="psport pbat"><i class="pzone"></i><i class="pbb"></i></div><i class="pbig tapme">⚾ 스윙!</i>`
   };
   return P[id] ? `<div class="phwrap"><span class="phcap">폰에서는 이렇게</span><div class="ph"><div class="phtop"><i></i></div><div class="phs">${P[id]}</div></div></div>` : '';
 }
 function introView(g) {
   const [t, rs] = INTRO[g.id], side = GAMES.find(x => x.id === g.id)?.side, sec = g.dur, secTxt = sec >= 120 ? Math.round(sec / 60) + '분' : sec + '초';
-  return `<div class="intro2"><div class="i2l"><span class="i2tag">${g.id === 'sky' ? '낙하 ' + secTxt + ' · 3라운드' : ['rps', 'cube', 'match'].includes(g.id) ? '라운드당 ' + secTxt : ['ten', 'react'].includes(g.id) ? '3라운드' : '경기 ' + secTxt}</span><div class="i2t">${IT(g, t)}</div>
+  return `<div class="intro2"><div class="i2l"><span class="i2tag">${SPORTS.includes(g.id) ? '경기 ' + secTxt + ' · 1인 ' + (g.id === 'bat' ? '5구' : '3번') : g.id === 'sky' ? '낙하 ' + secTxt + ' · 3라운드' : ['rps', 'cube', 'match'].includes(g.id) ? '라운드당 ' + secTxt : ['ten', 'react'].includes(g.id) ? '3라운드' : '경기 ' + secTxt}</span><div class="i2t">${IT(g, t)}</div>
   <ol class="i2r">${rs.map(x => `<li>${CT(x)}</li>`).join('')}</ol>${side || g.id === 'tug' ? `<p class="i2n">👥 ${g.id === 'tug' && !(S.teamMode && S.teamCount === 2) ? '참가자를 청팀과 홍팀으로 반씩 나눕니다.' : sideNote()}</p>` : ''}</div>${phonePrev(g.id)}</div>`;
 }
 /* ---------- 게임 중 실시간 팀 순위판 + 한 줄 중계 ---------- */
@@ -293,6 +309,7 @@ function standings(g) {
   if (g.id === 'bak' && g.pct) return rows(i => g.pct[i] || 0, i => (g.pct[i] || 0) + '%', 100);
   if (g.id === 'flip' && g.cnt) { const tot = g.cnt.reduce((a, b) => a + b, 0) || 1; return rows(i => g.cnt[i] || 0, i => (g.cnt[i] || 0) + '칸', tot); }
   if (g.id === 'sky' && g.tot) { const mx = Math.max(100, ...g.tot); return rows(i => g.tot[i] || 0, i => (g.tot[i] || 0) + '점', mx); }
+  if (SPORTS.includes(g.id) && g.avg) { const mx = Math.max(1, ...g.avg); return rows(i => g.avg[i] || 0, i => (g.avg[i] || 0) + g.u, mx); }
   if (g.id === 'rps' && g.wins) { const mx = Math.max(1, ...g.wins); return rows(i => g.wins[i] || 0, i => (g.wins[i] || 0) + '승', mx); }
   return null;
 }
@@ -310,6 +327,9 @@ function commentary(x, y) { // 이전 상태 x → 지금 y 를 보고 중계 �
   if (y.id === 'kart' && y.pct) { y.pct.forEach((p, i) => { const o = x.pct?.[i] || 0; for (const m of [25, 50, 75]) if (o < m && p >= m) say(`${nm(i)} ${m}% 돌파!`); }); if ((y.finish || []).length > (x.finish || []).length) say(`${y.finish[y.finish.length - 1]} 님, 결승선 통과!`); }
   if (y.id === 'bak' && y.pct) y.pct.forEach((p, i) => { const o = x.pct?.[i] || 0; if (o < 100 && p >= 100) say(`${nm(i)} 박이 터졌어요! 🎉`); else if (o < 50 && p >= 50) say(`${nm(i)} 박에 금이 가기 시작해요`); });
   if (y.id === 'escape' && y.teams) y.teams.forEach((t, i) => { const o = x.teams?.[i]; if (o && t.k > o.k) say(t.ms != null ? `${t.n} 탈출 성공!` : `${t.n}, ${t.k}번째 자물쇠를 열었어요`); });
+  if (SPORTS.includes(y.id) && y.feed) { const k0 = x.feed?.at(-1)?.k || 0; for (const f of y.feed) if (f.k > k0) { const n = f.n;
+    if (y.id === 'curl' && f.pts >= 100) say(`${n} 님, 버튼 정중앙! 100점`); if (y.id === 'arch' && f.pts === 10) say(`${n} 님, 10점 명중!`);
+    if (y.id === 'bowl' && f.pins === 10) say(`${n} 님 스트라이크!`); if (y.id === 'bat' && f.res === 'hr') say(`${n} 님 홈런!! ⚾`); } }
   if (y.id === 'run' && (y.finish || []).length > (x.finish || []).length && y.finish.length <= 3) say(`${y.finish[y.finish.length - 1]} 님 ${y.finish.length}등으로 골인!`);
 }
 const podium = (rank, fmt) => { const r = rank || []; if (r.length < 2) return rankList(r, fmt); const top = [r[1], r[0], r[2]].map((x, k) => x ? `<div class="pd p${[2, 1, 3][k]}" style="--c:${TC(x.team)}"><span class="pn">${esc(x.n)}</span><span class="ps">${esc(fmt(x))}</span><div class="pb">${[2, 1, 3][k]}</div></div>` : '<div class="pd"></div>').join('');
@@ -400,6 +420,14 @@ function stage(g) {
         body = `<div class="verdict ${g.liarWin ? 'lw' : 'cw'}">${g.liarWin ? '라이어 승리!' : '시민 승리!'}</div><div class="mute" style="font-size:22px">${why}</div>
         <div class="reveal2"><div><small>라이어</small><b>${esc(g.liar)}</b></div><div><small>제시어</small><b class="gold">${esc(g.word)}</b></div>${g.fool ? `<div><small>라이어가 받은 단어</small><b>${esc(g.fake)}</b></div>` : ''}</div>${order(-1, true)}`;
       } break; }
+    case 'curl': case 'arch': case 'bowl': case 'bat': {
+      if (g.phase === 'count') body = countView(g) + sidePills(g);
+      else if (g.phase === 'go' || g.phase === 'rev') { const f = (g.feed || []).slice(-6).reverse(), nm = s => g.sideNames?.[s] || '';
+        const lbl = x => g.id === 'bat' ? { hr: '홈런!', '2b': '2루타', '1b': '안타', foul: '파울', k: '헛스윙' }[x.res] : g.id === 'bowl' ? (x.pins === 10 ? '스트라이크!' : x.gut ? '거터' : x.pins + '핀') : x.pts + '점';
+        body = `${use3d(g) ? g3d(g) : `<div class="spfeed2d">${f.map(x => `<div class="sf" style="--c:${TC(g.sideC[x.s])}"><b>${esc(x.n)}</b><span>${lbl(x)}</span></div>`).join('') || '<p class="mute">휴대폰에서 첫 기록을 기다리는 중…</p>'}</div>`}
+        <div class="row" style="justify-content:center">${g.sideNames.map((n, i) => g.sideN?.[i] ? `<span class="pill" style="font-size:22px;background:${TC(g.sideC[i])};color:#111">${esc(n)} 평균 ${g.avg?.[i] ?? 0}${g.u} · ${g.done?.[i] || 0}/${g.sideN[i] * (g.nshot || 3)}</span>` : '').join('')}</div>
+        ${g.phase === 'go' && g.top?.length ? `<div class="row firsts">${g.top.map((x, i) => `<span class="pill" style="border-color:${TC(x.c)}">${i + 1}. ${esc(x.n)} ${x.v}${g.u}</span>`).join('')}</div>` : ''}${winLine(g)}`; }
+      break; }
     case 'kart': {
       if (g.phase === 'intro') body = `<div class="q">${IT(g, '굽이굽이 카트 레이스')}</div>${rule(`${sideNote()} 각자 휴대폰에서 카트를 몰아요. 화면 <b>왼쪽·오른쪽을 꾹</b> 눌러 굽은 길을 따라가세요. 잔디로 나가면 느려지고, 콘에 부딪히면 멈칫, 노란 화살표를 밟으면 부스터! <b>팀원 평균 거리</b>로 겨뤄서 인원이 달라도 공평해요.`)}${kartMap(g, true)}`;
       else if (g.phase === 'count') body = countView(g) + sidePills(g);

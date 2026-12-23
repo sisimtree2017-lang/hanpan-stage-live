@@ -2,8 +2,8 @@
 const { io } = require('socket.io-client');
 const URL = process.env.URL || 'http://localhost:3000', N = +process.env.N || 30;
 const sleep = ms => new Promise(r => setTimeout(r, ms)), R = Math.random, pick = a => a[Math.floor(R() * a.length)];
-const GAMES = (process.env.G || 'quiz ox bal cho math sync liar run tug ten react rps bak flip cube match escape kart sky draw').split(' ');
-const EVENTS = ['ans', 'vote', 'guess', 'step', 'tap', 'ten', 'rps', 'bak', 'flip', 'cube', 'match', 'react', 'esc', 'kart', 'sky'];
+const GAMES = (process.env.G || 'quiz ox bal cho math sync liar run tug ten react rps bak flip cube match escape kart sky curl arch bowl bat draw').split(' ');
+const EVENTS = ['ans', 'vote', 'guess', 'step', 'tap', 'ten', 'rps', 'bak', 'flip', 'cube', 'match', 'react', 'esc', 'kart', 'sky', 'sp', 'pitch'];
 const JUNK = [null, undefined, {}, [], '', 'x'.repeat(500), -1, 1e309, NaN, 99999, { p: 'a', a: {}, t: -5, ms: 'z' }, ['r9', 'zz', null], '0'.repeat(24), 1, 'A', 'O', 'R', { ms: 10000 }];
 (async () => {
   let host = io(URL, { transports: ['websocket'] }), H = {}; const onH = s => { H = { ...H, ...s }; }; host.on('h', onH);
@@ -33,7 +33,7 @@ const JUNK = [null, undefined, {}, [], '', 'x'.repeat(500), -1, 1e309, NaN, 9999
       else if (x < 0.50) { await act('teams', { on: R() < 0.7, count: 2 + Math.floor(R() * 7) }); }
       else if (x < 0.52) { await act(pick(['reveal', 'revive', 'draw', 'drawex', 'resetScores', 'lock', 'lock'])); }
       // 나머지: 참가자들이 정상·비정상 입력을 마구 보냄
-      for (const s of ps) if (s.connected && R() < 0.5) { const ev = pick(EVENTS); s.emit(ev, R() < 0.5 ? pick(JUNK) : (ev === 'ans' ? pick([1, 2, 3, 4, 'O', 'X', 'A', 'B', '정답', '후다닭', 'x'.repeat(500)]) : ev === 'flip' ? Math.floor(R() * 80) : { p: R(), a: R() - .5, ms: 9000 + R() * 2000, t: Date.now(), k: Math.floor(R() * 6), v: pick(['7418', '최김박이', '0000', '']), hint: R() < 0.1 })); }
+      for (const s of ps) if (s.connected && R() < 0.5) { const ev = pick(EVENTS); s.emit(ev, R() < 0.5 ? pick(JUNK) : (ev === 'ans' ? pick([1, 2, 3, 4, 'O', 'X', 'A', 'B', '정답', '후다닭', 'x'.repeat(500)]) : ev === 'flip' ? Math.floor(R() * 80) : { pw: R() * 2 - .5, ax: R() * 4 - 2, x: R() * 4 - 2, y: R() * 4 - 2, dr: R() * 20, v: R() * 3, e: pick([null, R() * 5000 - 2500, 'x', NaN]), p: R(), a: R() - .5, ms: 9000 + R() * 2000, t: Date.now(), k: Math.floor(R() * 6), v: pick(['7418', '최김박이', '0000', '']), hint: R() < 0.1 })); }
       await sleep(150 + R() * 250); n++;
       if (!H.game) break;
     }

@@ -34,18 +34,18 @@ function buddy(col, opt = {}) {
   }
   return g;
 }
-function label(text, col) { // 머리 위 이름표
+function label(text, col, fixed) { // 머리 위 이름표
   const c = document.createElement('canvas'), x = c.getContext('2d'), f = 44; x.font = `900 ${f}px "Noto Sans KR", sans-serif`;
   const w = Math.ceil(x.measureText(text).width) + 40; c.width = w; c.height = 72; x.font = `900 ${f}px "Noto Sans KR", sans-serif`;
   x.fillStyle = '#' + new T.Color(col).getHexString(); x.beginPath(); x.roundRect ? x.roundRect(0, 4, w, 62, 31) : x.rect(0, 4, w, 62); x.fill();
   x.fillStyle = '#1b1240'; x.textBaseline = 'middle'; x.textAlign = 'center'; x.fillText(text, w / 2, 37);
   const tx = new T.CanvasTexture(c); tx.colorSpace = T.SRGBColorSpace; tx.anisotropy = 4;
-  const s = new T.Sprite(new T.SpriteMaterial({ map: tx, depthTest: false, transparent: true })); s.scale.set(w / 72 * 4, 4, 1); s.renderOrder = 10; s.userData.text = text; return s;
+  const s = new T.Sprite(new T.SpriteMaterial({ map: tx, depthTest: false, transparent: true, sizeAttenuation: !fixed })); const hh = fixed ? 0.042 : 4; s.scale.set(w / 72 * hh, hh, 1); s.renderOrder = 10; s.userData.text = text; return s; // fixed: 멀어도 가까워도 화면에서 같은 크기
 }
-function setLabel(o, text, col) { if (o.userData.lbl?.userData.text === text) return; if (o.userData.lbl) { o.remove(o.userData.lbl); o.userData.lbl.material.map.dispose(); o.userData.lbl.material.dispose(); } const l = label(text, col); l.position.y = o.userData.lblY || 8; o.add(l); o.userData.lbl = l; }
+function setLabel(o, text, col, fixed = o.userData.fixed) { if (o.userData.lbl?.userData.text === text) return; if (o.userData.lbl) { o.remove(o.userData.lbl); o.userData.lbl.material.map.dispose(); o.userData.lbl.material.dispose(); } const l = label(text, col, fixed); l.position.y = o.userData.lblY || 8; o.add(l); o.userData.lbl = l; }
 function baseScene(sky = 0x8fd3ff, fogN = 160, fogF = 520) {
   const s = new T.Scene(); s.background = new T.Color(sky); s.fog = new T.Fog(sky, fogN, fogF);
-  s.add(new T.HemisphereLight(0xffffff, 0x5a8f4a, 1.7)); const d = new T.DirectionalLight(0xffffff, 1.6); d.position.set(60, 120, 40); s.add(d);
+  s.add(new T.HemisphereLight(0xffffff, 0x5a8f4a, 1.7)); s.userData.hemi = 1; const d = new T.DirectionalLight(0xffffff, 1.6); d.position.set(60, 120, 40); s.add(d);
   return s;
 }
 function crowd(n, w, h) { // 관중석 사람들(작은 공)
@@ -198,8 +198,137 @@ function stepRun(sc, dt, t) {
   sc.cam.position.lerp(new T.Vector3(Math.min(mid - d * 0.15, RL - 30), d * 0.62, d * 0.8 + N * LW * 0.2), Math.min(1, dt * 2)); sc.look = (sc.look || new T.Vector3(mid, 0, 0)).lerp(new T.Vector3(mid + 6, 0, -4), Math.min(1, dt * 2)); sc.cam.lookAt(sc.look);
 }
 
+/* ---------- 휴대폰 모션 스포츠: 컬링·양궁·볼링·야구. 휴대폰에서 던진(쏜·친) 기록(feed)을 받아 새것만 날아가는 장면으로 ---------- */
+const sideCol = s => teamCol(G?.sideC?.[s] ?? s);
+function feedNew(sc) { // 처음 보는 기록만 골라냄. 새 판(연습 → 본 게임)이면 장면을 비움
+  const g = G; if (sc.t0 !== g.t0) { sc.t0 = g.t0; sc.seen = new Set(); sc.reset?.(); sc.first = true; }
+  const out = []; for (const f of g.feed || []) if (!sc.seen.has(f.k)) { sc.seen.add(f.k); out.push(f); }
+  const first = sc.first; sc.first = false; return { out, first };
+}
+function tagLatest(sc, list, n = 3) { // 최근 n개만 이름표
+  list.forEach((o, i) => { if (i < list.length - n) { if (o.userData.lbl) { o.remove(o.userData.lbl); o.userData.lbl = null; } } });
+}
+function arena(s, w, d, col = 0xdfe8f5) { // 실내 경기장 바닥·벽·관중
+  const fl = new T.Mesh(new T.PlaneGeometry(w * 3, d * 3), mat(0x3a2f6b)); fl.rotation.x = -Math.PI / 2; fl.position.y = -0.05; s.add(fl);
+  for (const sx of [-1, 1]) { const st = stand(d); st.rotation.y = -sx * Math.PI / 2; st.position.set(sx * (w / 2 + 22), 0, -d / 2 + 10); s.add(st); }
+}
+/* 컬링 */
+const CR = 6, CZ = -40; // 하우스 반지름(1 = 6칸), 하우스 위치
+function stoneMesh(col) { const g = new T.Group(); const b = new T.Mesh(new T.CylinderGeometry(0.85, 0.9, 0.55, 20), mat(0x9aa0ad)); b.position.y = 0.3; g.add(b);
+  const t = new T.Mesh(new T.CylinderGeometry(0.6, 0.6, 0.12, 20), mat(col)); t.position.y = 0.62; g.add(t); const h = new T.Mesh(new T.BoxGeometry(0.9, 0.22, 0.22), mat(col)); h.position.set(0.25, 0.8, 0); g.add(h); g.userData.lblY = 3; g.userData.fixed = 1; return g; }
+function buildCurl() {
+  const s = baseScene(0x1c1540, 120, 400); s.fog.color.set(0x1c1540); s.background.set(0x1c1540);
+  arena(s, 16, 90);
+  const ice = new T.Mesh(new T.PlaneGeometry(16, 90), mat(0xf4f9ff)); ice.rotation.x = -Math.PI / 2; ice.position.z = -20; s.add(ice);
+  [[1, 0x2f6fe0], [0.7, 0xffffff], [0.4, 0xe0454a], [0.15, 0xffffff]].forEach(([r, c], k) => { const m = new T.Mesh(new T.CircleGeometry(r * CR, 48), new T.MeshLambertMaterial({ color: c })); m.rotation.x = -Math.PI / 2; m.position.set(0, 0.02 + k * 0.01, CZ); s.add(m); });
+  for (const [x, z, w, d] of [[0, -20, 0.12, 90], [0, CZ, 16, 0.12], [0, 8, 16, 0.25]]) { const l = new T.Mesh(new T.PlaneGeometry(w, d), mat(x === 0 && w < 1 ? 0x9fb4d8 : 0xe0454a)); l.rotation.x = -Math.PI / 2; l.position.set(x, 0.03, z); s.add(l); }
+  for (const sx of [-1, 1]) { const b = new T.Mesh(new T.BoxGeometry(0.5, 1, 90), mat(0xffd23f)); b.position.set(sx * 8.2, 0.5, -20); s.add(b); }
+  const cam = new T.PerspectiveCamera(48, 2, 0.5, 800); cam.position.set(0, 20, -12);
+  const sc = { s, cam, stones: [], anim: [] }; sc.reset = () => { for (const o of sc.stones) s.remove(o); sc.stones = []; sc.anim = []; }; return sc;
+}
+function stepCurl(sc, dt, t) {
+  const { out, first } = feedNew(sc);
+  for (const f of out) { const o = stoneMesh(sideCol(f.s)); const fx = Math.max(-7.4, Math.min(7.4, f.x * CR)), fz = CZ - f.y * CR; sc.s.add(o); sc.stones.push(o); o.userData.f = f;
+    if (first) o.position.set(fx, 0, fz); else { o.position.set(0, 0, CZ + 22); sc.anim.push({ o, t0: t, fx, fz }); }
+    setLabel(o, `${f.n} ${f.pts}점`, sideCol(f.s)); }
+  while (sc.stones.length > 48) sc.s.remove(sc.stones.shift()); tagLatest(sc, sc.stones);
+  sc.anim = sc.anim.filter(a => { const u = Math.min(1, (t - a.t0) / 2.4), k = 1 - (1 - u) ** 3; a.o.position.set(a.fx * k ** 1.7, 0, CZ + 22 + (a.fz - CZ - 22) * k); a.o.rotation.y += dt * 4 * (1 - u); return u < 1; });
+  sc.cam.position.lerp(new T.Vector3(Math.sin(t * 0.15) * 1.5, 15, CZ + 25), Math.min(1, dt * 1.5)); sc.cam.lookAt(0, 0, CZ + 1); // 투구 라인부터 하우스까지 한눈에
+}
+/* 양궁 */
+const AR = 5, AY = 6;
+function arrowMesh(col) { const g = new T.Group(); const sh = new T.Mesh(new T.CylinderGeometry(0.06, 0.06, 4, 6), mat(0x8b5a2b)); sh.rotation.x = Math.PI / 2; sh.position.z = 2; g.add(sh);
+  for (let k = 0; k < 3; k++) { const f = new T.Mesh(new T.BoxGeometry(0.04, 0.45, 0.8), mat(col)); f.position.z = 3.6; f.rotation.z = k * Math.PI / 1.5; f.position.x = Math.sin(k * 2.09) * 0.18; f.position.y = Math.cos(k * 2.09) * 0.18; g.add(f); } g.userData.lblY = 1.6; g.userData.fixed = 1; return g; }
+function buildArch() {
+  const s = baseScene(0x9fd3ff, 120, 500);
+  const gr = new T.Mesh(new T.PlaneGeometry(800, 800), mat(0x6cc26a)); gr.rotation.x = -Math.PI / 2; s.add(gr);
+  const cols = [0xffffff, 0xffffff, 0x222222, 0x222222, 0x2f8fe0, 0x2f8fe0, 0xe0454a, 0xe0454a, 0xffd23f, 0xffd23f];
+  const tg = new T.Group(); tg.position.set(0, AY, 0); cols.forEach((c, i) => { const m = new T.Mesh(new T.CircleGeometry(AR * (1 - i / 10), 48), new T.MeshLambertMaterial({ color: c })); m.position.z = i * 0.01; tg.add(m); });
+  const back = new T.Mesh(new T.CylinderGeometry(AR * 1.15, AR * 1.15, 1.2, 32), mat(0xd9b77a)); back.rotation.x = Math.PI / 2; back.position.z = -0.65; tg.add(back); s.add(tg);
+  for (const sx of [-1, 1]) { const l = new T.Mesh(new T.BoxGeometry(0.4, AY + 2, 0.4), mat(0x7a4b2a)); l.position.set(sx * 3, (AY + 2) / 2 - 1, -1.6); l.rotation.x = -0.25; s.add(l); }
+  for (let i = 0; i < 60; i++) { const t = tree(R(0.9, 1.6)); t.position.set(R(-150, 150), 0, R(-160, -30)); s.add(t); }
+  const st = stand(80); st.position.set(-34, 0, 30); st.rotation.y = Math.PI / 2; s.add(st);
+  const flag = new T.Group(), pole = new T.Mesh(new T.CylinderGeometry(0.15, 0.15, 12, 6), mat(0xcccccc)); pole.position.y = 6; flag.add(pole); const cl = new T.Mesh(new T.PlaneGeometry(3, 1.8), mat(0xff7a1a, { side: T.DoubleSide })); cl.position.set(1.5, 11, 0); flag.add(cl); flag.position.set(12, 0, -2); s.add(flag);
+  const cam = new T.PerspectiveCamera(42, 2, 0.5, 1500); cam.position.set(0, 7, 30);
+  const sc = { s, cam, arrows: [], anim: [], flag: cl }; sc.reset = () => { for (const o of sc.arrows) s.remove(o); sc.arrows = []; sc.anim = []; }; return sc;
+}
+function stepArch(sc, dt, t) {
+  const { out, first } = feedNew(sc);
+  for (const f of out) { const o = arrowMesh(sideCol(f.s)), x = Math.max(-1.7, Math.min(1.7, f.x)) * AR, y = AY + Math.max(-1.7, Math.min(1.7, f.y)) * AR; sc.s.add(o); sc.arrows.push(o);
+    if (first) o.position.set(x, y, 0.1); else { o.position.set(x * 0.3, 3, 40); sc.anim.push({ o, t0: t, x, y }); } setLabel(o, `${f.n} ${f.pts}점`, sideCol(f.s)); }
+  while (sc.arrows.length > 60) sc.s.remove(sc.arrows.shift()); tagLatest(sc, sc.arrows);
+  sc.anim = sc.anim.filter(a => { const u = Math.min(1, (t - a.t0) / 0.55); a.o.position.set(a.x * 0.3 + (a.x - a.x * 0.3) * u, 3 + (a.y - 3) * u + Math.sin(u * Math.PI) * 2, 40 - 39.9 * u); if (u >= 1) a.o.rotation.z = Math.sin(t * 40) * 0.02; return u < 1; });
+  sc.flag.rotation.y = Math.sin(t * 3) * 0.3; const busy = sc.anim.length > 0;
+  sc.cam.position.lerp(new T.Vector3(Math.sin(t * 0.2) * 3, AY + 1, busy ? 24 : 27), Math.min(1, dt * 1.5)); sc.cam.lookAt(0, AY, 0);
+}
+/* 볼링: 팀마다 레인 하나, 그 팀의 가장 최근 투구를 다시 보여 줌 */
+const BL = 60, BK = 3.2; // 레인 길이, 1 = 3.2칸
+const PINXY = [[0, 0], [-0.12, 1], [0.12, 1], [-0.24, 2], [0, 2], [0.24, 2], [-0.36, 3], [-0.12, 3], [0.12, 3], [0.36, 3]];
+function pinMesh() { const g = new T.Group(); const b = new T.Mesh(new T.CylinderGeometry(0.22, 0.32, 1.3, 10), mat(0xffffff)); b.position.y = 0.65; g.add(b); const h = new T.Mesh(new T.SphereGeometry(0.22, 10, 8), mat(0xffffff)); h.position.y = 1.45; g.add(h); const st = new T.Mesh(new T.CylinderGeometry(0.235, 0.24, 0.14, 10), mat(0xe0454a)); st.position.y = 1.15; g.add(st); return g; }
+function buildBowl() {
+  const s = baseScene(0x1c1540, 100, 300); s.background.set(0x1c1540); s.fog.color.set(0x1c1540);
+  const fl = new T.Mesh(new T.PlaneGeometry(400, 400), mat(0x2a2140)); fl.rotation.x = -Math.PI / 2; fl.position.y = -0.1; s.add(fl);
+  const back = new T.Mesh(new T.BoxGeometry(200, 14, 1), mat(0x3b22ad)); back.position.set(0, 7, -BL - 4); s.add(back);
+  const cam = new T.PerspectiveCamera(46, 2, 0.5, 800); cam.position.set(0, 16, 20);
+  const sc = { s, cam, lanes: new Map() }; sc.reset = () => { for (const L of sc.lanes.values()) s.remove(L.g); sc.lanes.clear(); }; return sc;
+}
+function bowlLane(sc, s, n) { const g = new T.Group(), W = 0.6 * BK * 2; const lane = new T.Mesh(new T.BoxGeometry(W, 0.3, BL + 4), mat(0xe8bf86)); lane.position.set(0, -0.15, -BL / 2); g.add(lane);
+  for (const sx of [-1, 1]) { const gt = new T.Mesh(new T.BoxGeometry(0.8, 0.2, BL + 4), mat(0x5d5577)); gt.position.set(sx * (W / 2 + 0.4), -0.3, -BL / 2); g.add(gt); const cap = new T.Mesh(new T.BoxGeometry(0.4, 0.6, BL + 4), mat(0x3a2f6b)); cap.position.set(sx * (W / 2 + 1), 0, -BL / 2); g.add(cap); }
+  for (let i = 0; i < 7; i++) { const ar = new T.Mesh(new T.ConeGeometry(0.18, 0.6, 3), mat(0x9a6a3a)); ar.rotation.x = -Math.PI / 2; ar.position.set((i - 3) * W / 8, 0.02, -15 - Math.abs(i - 3) * 0.6); g.add(ar); }
+  const pins = PINXY.map(([x, r]) => { const p = pinMesh(); p.position.set(x * BK, 0, -BL + 3 - r * 1.1); g.add(p); return p; });
+  const ball = new T.Mesh(new T.SphereGeometry(0.75, 18, 14), mat(sideCol(s))); ball.position.set(0, 0.75, 2); ball.userData.fixed = 1; g.add(ball);
+  const tag = label(G.sideNames?.[s] || '', sideCol(s), 1); tag.position.set(0, 0.4, -BL + 17); g.add(tag);
+  const L = { g, pins, ball, q: [], cur: null, W }; return L; }
+function stepBowl(sc, dt, t) {
+  const g = G, act = (g.sideNames || []).map((_, i) => i).filter(i => g.sideN?.[i]), n = act.length;
+  const { out, first } = feedNew(sc);
+  act.forEach((s, j) => { let L = sc.lanes.get(s); if (!L) { L = bowlLane(sc, s, n); sc.s.add(L.g); sc.lanes.set(s, L); } L.g.position.x = (j - (n - 1) / 2) * (L.W + 3.2); });
+  for (const f of out) { const L = sc.lanes.get(f.s); if (!L) continue; if (first) L.q = [f]; else { L.q.push(f); if (L.q.length > 2) L.q.splice(0, L.q.length - 2); } }
+  for (const L of sc.lanes.values()) {
+    if (!L.cur && L.q.length) { L.cur = { f: L.q.shift(), t0: first ? t - 10 : t }; L.pins.forEach(p => { p.rotation.set(0, 0, 0); p.position.y = 0; p.userData.dx = 0; }); setLabel(L.ball, `${L.cur.f.n} ${L.cur.f.gut ? '거터' : L.cur.f.pins === 10 ? '스트라이크!' : L.cur.f.pins + '핀'}`, 0xffd23f); L.ball.userData.lblY = 2.6; }
+    const c = L.cur; if (!c) continue; const f = c.f, u = Math.min(1, (t - c.t0) / 1.8), x0 = f.x0 * BK, x1 = f.ix * BK;
+    L.ball.position.set(x0 + (x1 - x0) * u * u, f.gut && u > 0.6 ? 0.45 : 0.75, -BL * 0.55 + (-BL + 2 + BL * 0.55) * u); // 화면에 보이는 레인 중간부터 굴러감 L.ball.rotation.x -= dt * 10 * (1 - u * 0.5);
+    const fu = Math.min(1, Math.max(0, (t - c.t0 - 1.8) / 0.6));
+    L.pins.forEach((p, i) => { if (!((f.mask >> i) & 1)) return; const dir = Math.sign(PINXY[i][0] * BK - x1) || (i % 2 ? 1 : -1); p.rotation.z = -dir * fu * 1.45; p.rotation.x = -fu * 0.5; p.position.x = PINXY[i][0] * BK + dir * fu * 1.2; });
+    if (t - c.t0 > 4.2 && L.q.length) L.cur = null; }
+  const span = Math.max(12, n * 7); sc.cam.position.lerp(new T.Vector3(0, 8 + span * 0.25, -BL + 18 + span * 0.45), Math.min(1, dt * 2)); sc.cam.lookAt(0, 1, -BL + 7);
+}
+/* 야구: 친 공이 날아가 떨어진 자리에 팀 색 표시가 남음 */
+const FENCE = 120;
+function buildBat() {
+  const s = baseScene(0x88ccff, 250, 900);
+  const gr = new T.Mesh(new T.CircleGeometry(FENCE + 60, 64), mat(0x4fae55)); gr.rotation.x = -Math.PI / 2; s.add(gr);
+  for (let i = 0; i < 12; i++) { const st = new T.Mesh(new T.RingGeometry(10 + i * 9, 14 + i * 9, 64, 1, Math.PI / 4, Math.PI / 2), new T.MeshLambertMaterial({ color: 0x5cbd61 })); st.rotation.x = -Math.PI / 2; st.rotation.z = Math.PI; st.position.y = 0.02; if (i % 2) s.add(st); }
+  const dirt = new T.Mesh(new T.CircleGeometry(30, 4), mat(0xc98b52)); dirt.rotation.x = -Math.PI / 2; dirt.rotation.z = Math.PI / 4; dirt.position.set(0, 0.03, -21); s.add(dirt);
+  const inn = new T.Mesh(new T.CircleGeometry(18, 4), mat(0x5cbd61)); inn.rotation.x = -Math.PI / 2; inn.rotation.z = Math.PI / 4; inn.position.set(0, 0.04, -21); s.add(inn);
+  for (const [x, z] of [[0, 0], [19, -19], [0, -38], [-19, -19]]) { const b = new T.Mesh(new T.BoxGeometry(1.6, 0.3, 1.6), mat(0xffffff)); b.position.set(x, 0.1, z); s.add(b); }
+  const mound = new T.Mesh(new T.CylinderGeometry(3, 3.5, 0.6, 20), mat(0xc98b52)); mound.position.set(0, 0.2, -18.4); s.add(mound);
+  for (const sx of [-1, 1]) { const l = new T.Mesh(new T.BoxGeometry(0.3, 0.05, FENCE * 1.42), mat(0xffffff)); l.position.set(sx * FENCE / 2, 0.06, -FENCE / 2); l.rotation.y = -sx * Math.PI / 4; s.add(l); }
+  const fen = new T.Mesh(new T.CylinderGeometry(FENCE, FENCE, 5, 48, 1, true, -Math.PI / 4 + Math.PI, Math.PI / 2), mat(0x2b4bff, { side: T.DoubleSide })); fen.position.y = 2.5; s.add(fen);
+  for (let k = 0; k < 7; k++) { const a = Math.PI + (k - 3) / 3 * Math.PI / 4.6, st = stand(40); st.position.set(Math.sin(a) * (FENCE + 12), 0, Math.cos(a) * (FENCE + 12)); st.rotation.y = a + Math.PI; s.add(st); }
+  const hrSign = label('HOME RUN 120m', 0xffd23f); hrSign.position.set(0, 14, -FENCE - 6); hrSign.scale.multiplyScalar(2.2); s.add(hrSign);
+  const cam = new T.PerspectiveCamera(50, 2, 1, 2000); cam.position.set(0, 55, 60);
+  const sc = { s, cam, marks: [], anim: [] }; sc.reset = () => { for (const o of sc.marks) s.remove(o); for (const a of sc.anim) s.remove(a.b); sc.marks = []; sc.anim = []; }; return sc;
+}
+const BATN = { hr: '홈런!', '2b': '2루타', '1b': '안타', foul: '파울', k: '헛스윙' };
+function stepBat(sc, dt, t) {
+  const { out, first } = feedNew(sc);
+  for (const f of out) { const col = sideCol(f.s);
+    if (f.res === 'k') { if (!first) { const m = new T.Group(); m.position.set(0, 0, 0); m.userData.lblY = 4; m.userData.fixed = 1; sc.s.add(m); setLabel(m, `${f.n} 헛스윙`, col); sc.anim.push({ b: m, t0: t, k: 1 }); } continue; }
+    const a = f.ang * Math.PI / 180, x = Math.sin(a) * f.dist, z = -Math.cos(a) * f.dist;
+    const mk = new T.Mesh(new T.CylinderGeometry(f.res === 'hr' ? 2.4 : 1.6, f.res === 'hr' ? 2.4 : 1.6, 0.2, 16), mat(col)); mk.position.set(x, 0.15, z); mk.userData.lblY = 4; mk.userData.f = f; mk.userData.fixed = 1;
+    if (first) { sc.s.add(mk); sc.marks.push(mk); } else { const b = new T.Mesh(new T.SphereGeometry(f.res === 'hr' ? 1.4 : 1, 12, 10), mat(0xffffff)); b.position.set(0, 1, 0); sc.s.add(b); sc.anim.push({ b, t0: t, x, z, h: f.res === 'hr' ? 42 : f.res === 'foul' ? 18 : 14 + f.dist * 0.1, mk, f, col }); } }
+  sc.anim = sc.anim.filter(A => { const u = Math.min(1, (t - A.t0) / (A.k ? 1.8 : 1.9));
+    if (A.k) { if (u >= 1) { sc.s.remove(A.b); return false; } return true; }
+    A.b.position.set(A.x * u, 1 + A.h * 4 * u * (1 - u), A.z * u); if (u >= 1) { sc.s.remove(A.b); sc.s.add(A.mk); sc.marks.push(A.mk); setLabel(A.mk, `${A.f.n} ${BATN[A.f.res]}`, A.col); return false; } return true; });
+  for (const m of sc.marks) if (!m.userData.lbl && sc.marks.indexOf(m) >= sc.marks.length - 3) setLabel(m, `${m.userData.f.n} ${BATN[m.userData.f.res]}`, m.material.color);
+  while (sc.marks.length > 80) sc.s.remove(sc.marks.shift()); tagLatest(sc, sc.marks);
+  const fly = sc.anim.find(A => !A.k && A.f.res === 'hr'); const want = fly ? new T.Vector3(fly.b.position.x * 0.3, 40, 40 + fly.b.position.z * 0.2) : new T.Vector3(Math.sin(t * 0.12) * 8, 46, 44);
+  sc.cam.position.lerp(want, Math.min(1, dt * 1.2)); sc.look = (sc.look || new T.Vector3(0, 0, -60)).lerp(fly ? fly.b.position.clone() : new T.Vector3(0, 0, -62), Math.min(1, dt * 1.5)); sc.cam.lookAt(sc.look);
+}
+
 /* ---------- 공용 루프 ---------- */
-const BUILD = { kart: buildKart, sky: buildSky, run: buildRun }, STEP = { kart: stepKart, sky: stepSky, run: stepRun };
+const BUILD = { kart: buildKart, sky: buildSky, run: buildRun, curl: buildCurl, arch: buildArch, bowl: buildBowl, bat: buildBat }, STEP = { kart: stepKart, sky: stepSky, run: stepRun, curl: stepCurl, arch: stepArch, bowl: stepBowl, bat: stepBat };
 function ensure(el, id) {
   if (!renderer) { renderer = new T.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' }); renderer.setPixelRatio(Math.min(1.5, devicePixelRatio || 1)); renderer.outputColorSpace = T.SRGBColorSpace; }
   if (!cur || cur.id !== id) { if (cur) dispose(cur.s); cur = { id, ...BUILD[id]() }; }

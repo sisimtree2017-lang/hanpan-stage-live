@@ -58,7 +58,7 @@ const head = (t, sub) => `<div class="card center" style="gap:4px;padding:14px">
 const timerPill = () => `<span class="pill" id="left">${leftTxt()}</span>`;
 const waitCard = (t, sub) => `<div class="res wait"><div class="em">📺</div><div class="w">${t}</div>${sub ? `<p>${sub}</p>` : ''}<div class="tag">큰 화면을 함께 봐 주세요</div></div>`;
 
-const LIVE_IDS = ['bak', 'flip', 'kart', 'sky'];
+const LIVE_IDS = ['bak', 'flip', 'kart', 'sky', 'curl', 'arch', 'bowl', 'bat'];
 function render() {
   const g = P.game; stopLoops();
   if (g && (!curG || curG.id !== g.id)) curG = { id: g.id, n: g.name, s0: P.score };
@@ -82,6 +82,7 @@ function live() { // 다시 그리지 않고 바뀌는 값만 갱신
   if (g.id === 'run') { const e = $('#rp'), m = $('#rm'), v = Math.max(g.prog, runLocal); if (e) e.style.width = Math.min(100, v / g.goal * 100) + '%'; if (m) m.textContent = Math.min(100, Math.round(v / g.goal * 100)); }
   if (g.id === 'tug') tugLive(g);
   if (g.id === 'kart') { const a = $('#ktp'), b = $('#ktr'); if (a) a.textContent = g.tpct; if (b) b.textContent = g.tpos; }
+  if (SPORT_IDS.includes(g.id)) { const a = $('#spa'), b = $('#spr'), n = $('#spn'), t = $('#spt'); if (a) a.textContent = g.tavg; if (b) b.textContent = g.tpos; if (n) n.textContent = (g.mine || []).length; if (t) t.textContent = spTot(g); }
   if (g.id === 'bak') { const b = $('#bp'), t = $('#bpt'), m = $('#bm'), k = $('#bk'); if (k) k.style.setProperty('--f', g.pct + '%'); if (b) b.style.width = g.pct + '%'; if (t) t.textContent = g.pct + '%'; if (m) m.textContent = g.mine; }
   if (g.id === 'flip' && g.board) { const tiles = app.querySelectorAll('.ft'); [...g.board].forEach((v, i) => { const e = tiles[i]; if (e && !(e.dataset.t > Date.now() - 400)) e.style.background = TC(g.sideC[+v]); }); const m = $('#fm'); if (m) m.textContent = g.mine; }
 }
@@ -387,6 +388,196 @@ R.sky = g => {
   loops.push(setInterval(() => { const G = P?.game, ch = $('#ch'); if (!G || G.id !== 'sky' || !ch) return; const y = Math.max(0, Math.min(1, (Date.now() + offset - G.t0) / (G.fall * 1000)));
     const lx = skyL(skyPos(G, pAt)) + '%', sh = $('#shd'); ch.style.left = lx; ch.style.top = (y * 78) + '%'; if (sh) { sh.style.left = lx; sh.style.opacity = 0.25 + y * 0.6; sh.style.transform = `translate(-50%,-50%) scale(${0.5 + y * 0.6})`; } const w = $('#sw'); if (w) w.textContent = '바람 ' + windTxt(G.wind); }, 30));
 };
+/* ---------- 휴대폰 모션 스포츠 4종: 컬링·양궁·볼링·야구 ----------
+   휴대폰 센서(흔들기·기울기)로 하고, 센서가 없거나 꺼져 있으면 화면 터치로 똑같이 할 수 있음 */
+const SPORT_IDS = ['curl', 'arch', 'bowl', 'bat'];
+const MO = { on: false, granted: false, seen: 0, a: 0, rot: 0, beta: null, gamma: null, cb: null };
+function moStart() { if (MO.on) return; MO.on = true;
+  addEventListener('devicemotion', e => { const a = e.acceleration, ag = e.accelerationIncludingGravity, rr = e.rotationRate; let lin = 0;
+    if (a && a.x != null) lin = Math.hypot(a.x, a.y, a.z); else if (ag && ag.x != null) lin = Math.abs(Math.hypot(ag.x, ag.y, ag.z) - 9.81);
+    const rot = rr && rr.alpha != null ? Math.hypot(rr.alpha, rr.beta, rr.gamma) : 0; if (a?.x == null && ag?.x == null && rr?.alpha == null) return; // 센서 값이 없는 기기(PC)는 무시
+    MO.seen = Date.now(); MO.a = lin; MO.rot = rot; MO.cb?.(lin, rot); });
+  addEventListener('deviceorientation', e => { if (e.beta == null) return; MO.beta = e.beta; MO.gamma = e.gamma; MO.oseen = Date.now(); }); }
+const moNeedAsk = () => typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function' && !MO.granted && !moLive(); // 아이폰: 버튼을 눌러 허락받아야 센서가 켜짐
+const moLive = () => Date.now() - MO.seen < 2000;
+const tiltLive = () => Date.now() - (MO.oseen || 0) < 2000;
+async function moAsk() { try { const r = await DeviceMotionEvent.requestPermission(); try { await DeviceOrientationEvent.requestPermission?.(); } catch (e) {} MO.granted = r === 'granted'; } catch (e) { MO.granted = false; }
+  if (MO.granted) { moStart(); toast('휴대폰 움직임이 켜졌어요'); } else toast('움직임을 켜지 못했어요. 화면 터치로 할 수 있어요'); }
+moStart(); // 허락이 필요 없는 폰(안드로이드 등)은 바로 켜짐
+const useTouch = () => ls.get('sptouch') === '1' || !moLive();
+let SPres = null; sock.on('spr', res => { SPres?.(res); });
+const spTot = g => (g.mine || []).reduce((a, x) => a + x.pts, 0);
+const motionBtn = () => moNeedAsk() ? `<button class="spmode on" id="moask">📳 휴대폰 움직임 켜기</button>` : '';
+const spIntro = (g, t, sub) => { sideIntro(g, t, sub); const c = app.querySelector('.card'); if (c && moNeedAsk()) { c.insertAdjacentHTML('beforeend', motionBtn()); $('#moask').onclick = () => moAsk().then(() => { const b = $('#moask'); if (b && MO.granted) b.remove(); }); } };
+const SP_TXT = {
+  curl: ['모션 컬링', '휴대폰을 기울여 방향을 잡고, 버튼을 꾹 누른 채 앞으로 쭉 밀다가 손을 떼요. 얼음이 휘는 쪽을 보고 반대로 겨누세요'],
+  arch: ['모션 양궁', '화면을 꾹 눌러 활을 당기고, 휴대폰을 기울여 조준점을 과녁 가운데로. 손을 떼면 발사! 바람도 계산하세요'],
+  bowl: ['모션 볼링', '공을 좌우로 옮겨 자리를 잡고, 버튼을 꾹 누른 채 팔을 앞으로 휘두르다 손을 떼요. 휴대폰 기울기로 방향을 정해요'],
+  bat: ['모션 야구 홈런 더비', '공이 날아와 동그라미에 딱 맞는 순간 휴대폰을 배트처럼 휘두르세요. 화면을 눌러도 돼요. 타이밍이 정확할수록 홈런!']
+};
+function spShell(g, ctl, msg) {
+  const touch = useTouch(), can = moLive() || moNeedAsk();
+  app.innerHTML = `<div class="gbar"><span class="gname">${esc(g.name)}</span><span class="pill" style="background:${sideCol(g)};color:#111">${sideName(g)}</span>${timerPill()}</div>
+  <div class="khud"><div><b id="spn">${(g.mine || []).length}</b><small>/ ${g.n}번</small></div><div><b id="spt">${spTot(g)}</b><small>${g.u} 내 합계</small></div><div><b id="spa">${g.tavg}</b><small>${g.u} 팀 평균 <span id="spr">${g.tpos}</span>위</small></div></div>
+  <div class="kzone spz" id="kz"><canvas id="kc"></canvas><p id="kmsg"></p><div class="sptip" id="spm">${msg}</div></div>
+  <div class="spctl">${ctl}</div>${can ? `<button class="spmode" id="spmode">${moNeedAsk() ? '📳 휴대폰 움직임 켜기' : touch ? '📳 휴대폰 움직임으로 하기' : '👆 화면 터치로 하기'}</button>` : ''}`;
+  const mb = $('#spmode'); if (mb) mb.onclick = async () => { if (moNeedAsk()) await moAsk(); else ls.set('sptouch', useTouch() ? '0' : '1'); render(); };
+  const cv = $('#kc'), z = $('#kz'), ctx = cv.getContext('2d');
+  const S = { cv, z, ctx, W: 0, H: 0, d: 1, touch, msgT: 0 };
+  S.fit = () => { const r = z.getBoundingClientRect(), d = Math.min(2, devicePixelRatio || 1); S.d = d; cv.width = Math.round(r.width * d); cv.height = Math.round(r.height * d); cv.style.width = r.width + 'px'; cv.style.height = r.height + 'px'; S.W = cv.width; S.H = cv.height; };
+  S.fit(); const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => S.fit()) : null; ro?.observe(z); addEventListener('resize', S.fit); loops.push({ off: () => { ro?.disconnect(); removeEventListener('resize', S.fit); MO.cb = null; SPres = null; } });
+  S.say = (m, t = 1300) => { const e = $('#kmsg'); if (!e) return; e.textContent = m; e.classList.add('on'); S.msgT = performance.now() + t; };
+  S.tip = m => { const e = $('#spm'); if (e) e.innerHTML = m; };
+  S.hud = () => { const G = P.game, n = $('#spn'), t = $('#spt'); if (n) n.textContent = (G.mine || []).length; if (t) t.textContent = spTot(G); };
+  S.left = () => g.n - (P.game?.mine || []).length;
+  S.loop = fn => { loops.push(setInterval(() => { const T = performance.now(); if (S.msgT && T > S.msgT) { S.msgT = 0; $('#kmsg')?.classList.remove('on'); } fn(T); }, 16)); };
+  S.pos = e => { const r = cv.getBoundingClientRect(); return { x: (e.clientX - r.left) * S.d, y: (e.clientY - r.top) * S.d, t: performance.now() }; };
+  return S;
+}
+// "꾹 누른 채 움직이고 떼기" 버튼: 누르는 동안 센서 최고값을 모음
+function holdBtn(S, sel, onStart, onEnd) { const b = $(sel); if (!b) return; let on = false;
+  const down = e => { e.preventDefault(); if (on) return; on = true; b.classList.add('on'); buzz(8); onStart(); };
+  const up = e => { e.preventDefault(); if (!on) return; on = false; b.classList.remove('on'); onEnd(); };
+  b.addEventListener('pointerdown', down); for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(ev, up); }
+const spDone = (S, g) => { if (S.left() > 0) return false; S.tip(`다 했어요! 내 합계 <b>${spTot(P.game)}${g.u}</b> · 큰 화면에서 팀원을 응원해 주세요`); return true; };
+const ease = t => 1 - (1 - t) ** 3;
+const css = v => getComputedStyle(document.body).getPropertyValue(v).trim();
+const myCol = g => css((sideCol(g).match(/--[\w-]+/) || ['--sun'])[0]) || '#ffd23f';
+const sideRev = g => sideResult(g, `<p style="margin:0">내 합계 ${spTot(g)}${g.u} · 우리 팀 평균 ${g.tavg}${g.u}</p>`);
+
+R.curl = g => {
+  if (g.phase === 'intro' || g.phase === 'count') return spIntro(g, ...SP_TXT.curl);
+  if (g.phase === 'rev') return sideRev(g);
+  const S = spShell(g, `<div class="kbtns one"><button id="go">🥌<small>꾹 누른 채 앞으로 쭉 밀고 떼기</small></button></div>`, '');
+  let ax = 0, pw = 0, peak = 0, hold = false, anim = null, drag = null; const col = myCol(g);
+  const drift = () => P.game.cond || 0, driftTxt = () => { const d = drift(); return `얼음이 <b>${d < 0 ? '← 왼쪽' : '오른쪽 →'}</b>으로 ${Math.abs(d) < 0.3 ? '살짝' : '많이'} 휘어요`; };
+  const setTip = () => { if (!spDone(S, g)) S.tip(driftTxt() + (S.touch ? ' · 돌을 아래로 당겼다 놓아요' : ' · 휴대폰 기울기로 방향')); }; setTip();
+  if (S.touch) $('.spctl').hidden = true;
+  const throwIt = () => { if (S.left() <= 0 || anim) return; sock.emit('sp', { pw, ax }); anim = { t0: performance.now(), res: null, pw, ax }; buzz(20); };
+  SPres = res => { if (anim) anim.res = res; else anim = { t0: performance.now() - 300, res };
+    setTimeout(() => { S.hud(); buzz(res.pts >= 60 ? WIN_B : res.pts ? OK_B : NO_B); S.say(res.pts ? `${res.pts}점!` : '하우스 밖…', 1600); setTip(); if (res.hint) setTimeout(() => S.left() > 0 && S.say(res.hint === 'far' ? '조금 약하게!' : '조금 더 세게!', 1300), 1700); }, 1500); };
+  holdBtn(S, '#go', () => { if (S.left() <= 0 || anim) return; hold = true; peak = 0; MO.cb = a => { if (hold) peak = Math.max(peak, a); }; },
+    () => { if (!hold) return; hold = false; MO.cb = null; if (peak < 4) return S.say('휴대폰을 앞으로 쭉 밀어 주세요'); pw = Math.min(1, Math.max(0, (peak - 3) / 25)); throwIt(); });
+  const geo = () => { const W = S.W, H = S.H, R = Math.min(W * 0.34, H * 0.2); return { W, H, R, cx: W / 2, hy: H * 0.3, sy: H * 0.86 }; };
+  S.cv.addEventListener('pointerdown', e => { if (!S.touch || S.left() <= 0 || anim) return; drag = { a: S.pos(e) }; S.cv.setPointerCapture?.(e.pointerId); });
+  S.cv.addEventListener('pointermove', e => { if (!drag) return; const b = S.pos(e), { H, R } = geo(); pw = Math.min(1, Math.max(0, (b.y - drag.a.y) / (H * 0.4))); ax = Math.max(-1, Math.min(1, -(b.x - drag.a.x) / (R * 2.2))); drag.on = pw > 0.05; });
+  S.cv.addEventListener('pointerup', () => { if (!drag) return; const d = drag; drag = null; if (d.on) throwIt(); else pw = 0; });
+  S.loop(T => {
+    if (!S.touch && tiltLive() && !hold && !anim) ax += ((Math.max(-1, Math.min(1, (MO.gamma || 0) / 25))) - ax) * 0.25;
+    if (hold) pw = Math.min(1, Math.max(0, (peak - 3) / 25));
+    const { W, H, R, cx, hy, sy } = geo(), c = S.ctx; c.fillStyle = '#eef6ff'; c.fillRect(0, 0, W, H);
+    c.strokeStyle = 'rgba(60,90,140,.25)'; c.lineWidth = 2 * S.d; c.beginPath(); c.moveTo(cx, 0); c.lineTo(cx, H); c.moveTo(0, hy); c.lineTo(W, hy); c.moveTo(0, H * 0.7); c.lineTo(W, H * 0.7); c.stroke();
+    for (const [r, f] of [[1, '#2f6fe0'], [0.7, '#fff'], [0.4, '#e0454a'], [0.15, '#fff']]) { c.fillStyle = f; c.beginPath(); c.arc(cx, hy, r * R, 0, 7); c.fill(); }
+    const stone = (x, y, a = 1) => { c.globalAlpha = a; c.fillStyle = 'rgba(0,0,0,.18)'; c.beginPath(); c.arc(x + 3 * S.d, y + 4 * S.d, R * 0.14, 0, 7); c.fill(); c.fillStyle = '#9aa0ad'; c.beginPath(); c.arc(x, y, R * 0.14, 0, 7); c.fill(); c.fillStyle = col; c.beginPath(); c.arc(x, y, R * 0.09, 0, 7); c.fill(); c.fillStyle = '#fff'; c.fillRect(x - R * 0.02, y - R * 0.06, R * 0.04, R * 0.12); c.globalAlpha = 1; };
+    for (const m of (P.game.mine || [])) if (!(anim?.res && anim.res.k === m.k)) stone(cx + m.x * R, hy - m.y * R, 0.55);
+    if (anim) { const u = Math.min(1, (T - anim.t0) / 1500), r = anim.res, fx = r ? cx + r.x * R : cx + (anim.ax || 0) * R * 0.9, fy = r ? hy - r.y * R : hy, k = ease(u);
+      const x = cx + (fx - cx) * k ** 1.6, y = sy + (fy - sy) * k; stone(x, y); if (u >= 1 && r && T - anim.t0 > 2600) anim = null; }
+    else if (S.left() > 0) { const tx = cx + ax * 0.9 * R; c.setLineDash([8 * S.d, 8 * S.d]); c.strokeStyle = col; c.lineWidth = 4 * S.d; c.beginPath(); c.moveTo(cx, sy); c.lineTo(tx, hy); c.stroke(); c.setLineDash([]);
+      const dx = drift() * R * 0.9; c.strokeStyle = 'rgba(47,111,224,.6)'; c.lineWidth = 3 * S.d; c.beginPath(); c.moveTo(tx, hy - R * 1.15); c.lineTo(tx + dx, hy - R * 1.15); c.stroke(); c.fillStyle = 'rgba(47,111,224,.8)'; c.beginPath(); c.arc(tx + dx, hy - R * 1.15, 5 * S.d, 0, 7); c.fill();
+      stone(cx, sy); const bh = H * 0.5, bx = W - 22 * S.d, by = H * 0.92; c.fillStyle = 'rgba(20,18,40,.15)'; c.fillRect(bx, by - bh, 12 * S.d, bh); c.fillStyle = pw > 0.7 ? '#e0454a' : pw > 0.5 ? '#2fe0a8' : '#38b6ff'; c.fillRect(bx, by - bh * pw, 12 * S.d, bh * pw); c.fillStyle = '#24104f'; c.fillRect(bx - 4 * S.d, by - bh * 0.6, 20 * S.d, 2 * S.d); }
+  });
+};
+
+R.arch = g => {
+  if (g.phase === 'intro' || g.phase === 'count') return spIntro(g, ...SP_TXT.arch);
+  if (g.phase === 'rev') return sideRev(g);
+  const S = spShell(g, '', '');
+  let st = null, aim = { x: 0, y: 0 }, fly = null;
+  const windTxt2 = () => { const w = P.game.cond || 0; return `바람 <b>${w < 0 ? '← 왼쪽' : '오른쪽 →'}</b> ${Math.abs(w) < 0.12 ? '약함' : Math.abs(w) < 0.22 ? '보통' : '강함'}`; };
+  const setTip = () => { if (!spDone(S, g)) S.tip(windTxt2() + (S.touch ? ' · 꾹 누른 채 손가락으로 조준, 떼면 발사' : ' · 꾹 누른 채 휴대폰을 기울여 조준, 떼면 발사')); }; setTip();
+  const geo = () => { const W = S.W, H = S.H, R = Math.min(W * 0.42, H * 0.36); return { W, H, R, cx: W / 2, cy: H * 0.46 }; };
+  SPres = res => { fly = { t0: performance.now(), res }; buzz(res.pts >= 9 ? WIN_B : res.pts ? OK_B : NO_B); S.hud(); S.say(res.pts === 10 ? '10점 명중!' : res.pts ? res.pts + '점' : '과녁 밖…', 1500); setTimeout(setTip, 1500); };
+  S.cv.addEventListener('pointerdown', e => { if (S.left() <= 0 || st) return; e.preventDefault(); S.cv.setPointerCapture?.(e.pointerId);
+    st = { t0: performance.now(), p: S.pos(e), g0: MO.gamma || 0, b0: MO.beta || 0, o: { x: (Math.random() - 0.5) * 1, y: (Math.random() - 0.5) * 1 }, ph: Math.random() * 6 }; buzz(10); });
+  S.cv.addEventListener('pointermove', e => { if (st) st.q = S.pos(e); });
+  const shoot = () => { if (!st) return; const dr = (performance.now() - st.t0) / 1000; st = null; if (dr < 0.25) return S.say('꾹 눌러 활을 당겨 주세요');
+    sock.emit('sp', { x: aim.x, y: aim.y, dr }); buzz(25); };
+  S.cv.addEventListener('pointerup', shoot); S.cv.addEventListener('pointercancel', shoot);
+  S.loop(T => {
+    const { W, H, R, cx, cy } = geo(), c = S.ctx;
+    if (st) { const t = (T - st.t0) / 1000, amp = 0.05 + Math.min(0.25, Math.max(0, t - 2.5) * 0.08), sx = amp * (Math.sin(t * 1.7 + st.ph) + 0.5 * Math.sin(t * 3.1)), sy = amp * (Math.cos(t * 1.3 + st.ph) + 0.5 * Math.sin(t * 2.3));
+      let ux = 0, uy = 0; if (!S.touch && tiltLive()) { ux = ((MO.gamma || 0) - st.g0) / 12; uy = (st.b0 - (MO.beta || 0)) / 12; } else if (st.q) { ux = (st.q.x - st.p.x) / (R * 1.1); uy = -(st.q.y - st.p.y) / (R * 1.1); }
+      aim = { x: Math.max(-1.6, Math.min(1.6, st.o.x + ux + sx)), y: Math.max(-1.6, Math.min(1.6, st.o.y + uy + sy)) }; }
+    const gr = c.createLinearGradient(0, 0, 0, H); gr.addColorStop(0, '#9fd3ff'); gr.addColorStop(0.62, '#d8efff'); gr.addColorStop(0.62, '#6cc26a'); gr.addColorStop(1, '#4f9f4d'); c.fillStyle = gr; c.fillRect(0, 0, W, H);
+    const ring = ['#fff', '#fff', '#222', '#222', '#2f8fe0', '#2f8fe0', '#e0454a', '#e0454a', '#ffd23f', '#ffd23f'];
+    c.fillStyle = 'rgba(0,0,0,.2)'; c.beginPath(); c.arc(cx + 6 * S.d, cy + 8 * S.d, R, 0, 7); c.fill();
+    for (let i = 0; i < 10; i++) { c.fillStyle = ring[i]; c.beginPath(); c.arc(cx, cy, R * (1 - i / 10), 0, 7); c.fill(); c.strokeStyle = i === 2 || i === 3 ? 'rgba(255,255,255,.4)' : 'rgba(0,0,0,.25)'; c.lineWidth = 1 * S.d; c.stroke(); }
+    const arrow = (x, y, a = 1) => { c.globalAlpha = a; c.fillStyle = '#24104f'; c.beginPath(); c.arc(cx + x * R, cy - y * R, 5 * S.d, 0, 7); c.fill(); c.fillStyle = myCol(g); c.beginPath(); c.arc(cx + x * R, cy - y * R, 3 * S.d, 0, 7); c.fill(); c.globalAlpha = 1; };
+    for (const m of (P.game.mine || [])) if (!(fly && fly.res.k === m.k && T - fly.t0 < 400)) arrow(m.x, m.y);
+    if (fly) { const u = Math.min(1, (T - fly.t0) / 400); if (u < 1) { const s = 1 + (1 - u) * 6; c.globalAlpha = u; c.fillStyle = '#24104f'; c.beginPath(); c.arc(cx + fly.res.x * R, cy - fly.res.y * R, 5 * S.d * s, 0, 7); c.fill(); c.globalAlpha = 1; } }
+    if (S.left() > 0) { const x = cx + aim.x * R, y = cy - aim.y * R, k = st ? Math.min(1, (T - st.t0) / 700) : 0, r = (st ? 26 - k * 12 : 26) * S.d;
+      c.strokeStyle = st ? '#e0454a' : 'rgba(36,16,79,.55)'; c.lineWidth = 3 * S.d; c.beginPath(); c.arc(x, y, r, 0, 7); c.moveTo(x - r * 1.5, y); c.lineTo(x - r * 0.4, y); c.moveTo(x + r * 0.4, y); c.lineTo(x + r * 1.5, y); c.moveTo(x, y - r * 1.5); c.lineTo(x, y - r * 0.4); c.moveTo(x, y + r * 0.4); c.lineTo(x, y + r * 1.5); c.stroke();
+      const bw = W * 0.6, bx = (W - bw) / 2, by = H - 26 * S.d; c.fillStyle = 'rgba(20,18,40,.25)'; c.fillRect(bx, by, bw, 10 * S.d); c.fillStyle = k >= 1 ? '#2fe0a8' : '#ffd23f'; c.fillRect(bx, by, bw * k, 10 * S.d);
+      if (!st) { c.fillStyle = '#24104f'; c.font = `800 ${16 * S.d}px sans-serif`; c.textAlign = 'center'; c.fillText('화면을 꾹 눌러 활 당기기', W / 2, 26 * S.d); } }
+  });
+};
+
+R.bowl = g => {
+  if (g.phase === 'intro' || g.phase === 'count') return spIntro(g, ...SP_TXT.bowl);
+  if (g.phase === 'rev') return sideRev(g);
+  const S = spShell(g, `<div class="kbtns one"><button id="go">🎳<small>꾹 누른 채 팔을 앞으로 휘두르고 떼기</small></button></div>`, '');
+  let x0 = 0, a = 0, peak = 0, hold = false, roll = null, sw = null; const col = myCol(g);
+  const setTip = () => { if (!spDone(S, g)) S.tip(S.touch ? '공을 좌우로 끌어 자리 잡고, 위로 휙 밀어 굴려요' : '공을 끌어 자리 잡고 · 휴대폰 기울기로 방향 · 버튼 꾹 누르고 팔 휘두르기'); }; setTip();
+  if (S.touch) $('.spctl').hidden = true;
+  const throwIt = v => { if (S.left() <= 0 || roll) return; sock.emit('sp', { x: x0, a, v }); roll = { t0: performance.now(), res: null, x0, a }; buzz(20); };
+  SPres = res => { if (roll) roll.res = res; else roll = { t0: performance.now(), res, x0: res.x0, a: 0 };
+    setTimeout(() => { S.hud(); buzz(res.pins === 10 ? WIN_B : res.pins >= 7 ? OK_B : NO_B); S.say(res.gut ? '거터…' : res.pins === 10 ? '스트라이크!' : res.pins + '핀', 1700); setTip(); }, 1500); };
+  holdBtn(S, '#go', () => { if (S.left() <= 0 || roll) return; hold = true; peak = 0; MO.cb = (ac, rot) => { if (hold) peak = Math.max(peak, rot); }; },
+    () => { if (!hold) return; hold = false; MO.cb = null; if (peak < 150) return S.say('팔을 앞으로 휘둘러 주세요'); throwIt(Math.min(1, Math.max(0, (peak - 100) / 600))); });
+  const geo = () => { const W = S.W, H = S.H, L = Math.min(W * 0.62, H * 0.5), k = L / 1.2; return { W, H, L, k, cx: W / 2, py: H * 0.14, by: H * 0.84 }; };
+  const PIN = [[0, 0], [-0.12, 1], [0.12, 1], [-0.24, 2], [0, 2], [0.24, 2], [-0.36, 3], [-0.12, 3], [0.12, 3], [0.36, 3]];
+  S.cv.addEventListener('pointerdown', e => { if (S.left() <= 0 || roll) return; const p = S.pos(e); sw = { pts: [p], a: p, mode: null }; S.cv.setPointerCapture?.(e.pointerId); });
+  S.cv.addEventListener('pointermove', e => { if (!sw) return; const p = S.pos(e), { k, cx } = geo(); sw.pts.push(p); if (sw.pts.length > 30) sw.pts.shift(); const dx = p.x - sw.a.x, dy = sw.a.y - p.y;
+    if (!sw.mode && Math.hypot(dx, dy) > 12 * S.d) sw.mode = S.touch && dy > Math.abs(dx) * 1.2 ? 'throw' : 'move';
+    if (sw.mode === 'move') x0 = Math.max(-0.55, Math.min(0.55, (p.x - cx) / k)); });
+  S.cv.addEventListener('pointerup', e => { if (!sw) return; const s0 = sw; sw = null; if (s0.mode !== 'throw') return; const b = S.pos(e), r = swipe(s0.pts, b), dy = Math.max(1, s0.a.y - b.y);
+    a = Math.max(-1, Math.min(1, (b.x - s0.a.x) / dy * 1.6)); if (r.power < 0.08) return S.say('위로 휙 밀어 주세요'); throwIt(Math.min(1, r.power * 1.3)); });
+  S.loop(T => {
+    if (!S.touch && tiltLive() && !hold && !roll) a += ((Math.max(-1, Math.min(1, (MO.gamma || 0) / 30))) - a) * 0.2;
+    const { W, H, L, k, cx, py, by } = geo(), c = S.ctx; c.fillStyle = '#2a2140'; c.fillRect(0, 0, W, H);
+    c.fillStyle = '#5d5577'; c.fillRect(cx - L / 2 - 22 * S.d, 0, L + 44 * S.d, H); const gr = c.createLinearGradient(cx - L / 2, 0, cx + L / 2, 0); gr.addColorStop(0, '#d9a56a'); gr.addColorStop(0.5, '#f0c98f'); gr.addColorStop(1, '#d9a56a'); c.fillStyle = gr; c.fillRect(cx - L / 2, 0, L, H);
+    c.fillStyle = 'rgba(120,70,30,.35)'; for (let i = 0; i < 7; i++) { const ax = cx + (i - 3) * L / 8, ay = H * 0.55 + Math.abs(i - 3) * 10 * S.d; c.beginPath(); c.moveTo(ax, ay - 12 * S.d); c.lineTo(ax - 6 * S.d, ay + 4 * S.d); c.lineTo(ax + 6 * S.d, ay + 4 * S.d); c.fill(); }
+    const res = roll?.res, u = roll ? Math.min(1, (T - roll.t0) / 1400) : 0, fall = res && u >= 1 ? Math.min(1, (T - roll.t0 - 1400) / 400) : 0;
+    PIN.forEach(([px, row], i) => { const down = res && (res.mask >> i) & 1, x = cx + px * k, y = py + row * 20 * S.d; if (down && fall >= 1) return; c.globalAlpha = down ? 1 - fall : 1; c.fillStyle = '#fff'; c.beginPath(); c.ellipse(x + (down ? fall * 8 * S.d * Math.sign(px - (res.ix || 0) || 1) : 0), y, 7 * S.d, 9 * S.d, down ? fall * 1.2 : 0, 0, 7); c.fill(); c.fillStyle = '#e0454a'; c.fillRect(x - 6 * S.d, y - 2 * S.d, 12 * S.d, 3 * S.d); c.globalAlpha = 1; });
+    let bx = cx + x0 * k, byy = by; if (roll) { const fx = cx + (res ? res.ix : roll.x0 + roll.a * 0.8) * k, sx = cx + (res ? res.x0 : roll.x0) * k, e2 = u * u; bx = sx + (fx - sx) * e2; byy = by + (py + 30 * S.d - by) * u; if (T - roll.t0 > 3200 && res) roll = null; }
+    else if (S.left() > 0) { const tx = cx + Math.max(-0.75, Math.min(0.75, x0 + a * 0.8)) * k; c.setLineDash([8 * S.d, 8 * S.d]); c.strokeStyle = 'rgba(255,255,255,.85)'; c.lineWidth = 3 * S.d; c.beginPath(); c.moveTo(bx, by); c.lineTo(tx, py + 40 * S.d); c.stroke(); c.setLineDash([]); }
+    if (roll || S.left() > 0) { c.fillStyle = 'rgba(0,0,0,.25)'; c.beginPath(); c.arc(bx + 3 * S.d, byy + 4 * S.d, 15 * S.d, 0, 7); c.fill(); c.fillStyle = col; c.beginPath(); c.arc(bx, byy, 15 * S.d, 0, 7); c.fill(); c.fillStyle = 'rgba(20,18,40,.6)'; for (const [dx, dy] of [[-4, -5], [3, -6], [0, 1]]) { c.beginPath(); c.arc(bx + dx * S.d, byy + dy * S.d, 2.2 * S.d, 0, 7); c.fill(); } }
+  });
+};
+
+R.bat = g => {
+  if (g.phase === 'intro' || g.phase === 'count') return spIntro(g, ...SP_TXT.bat);
+  if (g.phase === 'rev') return sideRev(g);
+  const S = spShell(g, `<div class="kbtns one"><button id="go">⚾<small>${moLive() && !useTouch() ? '휴대폰을 휘둘러도, 눌러도 돼요' : '공이 동그라미에 오면 누르기'}</small></button></div>`, '');
+  let pk = null, swung = null, shown = null, asked = 0, hit = null;
+  const tipTxt = () => `공이 동그라미에 딱 맞는 순간 ${S.touch ? '버튼(또는 화면)을 누르세요' : '휴대폰을 휘두르세요'}`;
+  if (!spDone(S, g)) S.tip(tipTxt());
+  const swing = () => { const G = P.game, p = G?.pitch; if (!p || p.k === swung || S.left() <= 0) return; const st = Date.now() + offset; if (st < p.at) return; swung = p.k; sock.emit('sp', { e: st - (p.at + p.fl) }); buzz(15); hit = { t0: performance.now(), res: null }; };
+  SPres = res => { hit = { t0: hit?.t0 || performance.now(), res }; shown = performance.now(); S.hud(); const L = { hr: '홈런!!', '2b': '2루타!', '1b': '안타!', foul: '파울', k: '헛스윙…' }[res.res];
+    buzz(res.res === 'hr' ? WIN_B : res.pts ? OK_B : NO_B); S.say(res.e == null ? '스트라이크! 휘두르지 않았어요' : L + (res.res !== 'hr' ? (res.e < 0 ? ' · 조금 빨랐어요' : ' · 조금 늦었어요') : ''), 1800); if (spDone(S, g)) return; };
+  $('#go').addEventListener('pointerdown', e => { e.preventDefault(); swing(); }); S.cv.addEventListener('pointerdown', e => { e.preventDefault(); swing(); });
+  MO.cb = (ac, rot) => { if (!S.touch && (rot > 320 || ac > 22)) swing(); };
+  S.loop(T => {
+    const G = P.game, p = G?.pitch, now2 = Date.now() + offset;
+    if (S.left() > 0 && (!p || p.k === swung && shown && T - shown > 1700) && T - asked > 1500 && (!p || now2 > p.at + p.fl + 500)) { asked = T; sock.emit('pitch', {}); }
+    if (p && p.k !== swung && now2 > p.at + p.fl + 450) { swung = p.k; sock.emit('sp', { e: null }); hit = { t0: performance.now(), res: null }; }
+    const W = S.W, H = S.H, c = S.ctx, cx = W / 2, my = H * 0.3, hy = H * 0.8;
+    const gr = c.createLinearGradient(0, 0, 0, H); gr.addColorStop(0, '#7cc6ff'); gr.addColorStop(0.22, '#bfe5ff'); gr.addColorStop(0.22, '#4fae55'); gr.addColorStop(1, '#3f8f47'); c.fillStyle = gr; c.fillRect(0, 0, W, H);
+    c.fillStyle = '#c98b52'; c.beginPath(); c.ellipse(cx, my + 14 * S.d, W * 0.12, 10 * S.d, 0, 0, 7); c.fill(); c.beginPath(); c.moveTo(cx - W * 0.05, my); c.lineTo(cx - W * 0.38, hy + 30 * S.d); c.lineTo(cx + W * 0.38, hy + 30 * S.d); c.lineTo(cx + W * 0.05, my); c.fill();
+    c.fillStyle = '#fff'; c.beginPath(); c.moveTo(cx - 22 * S.d, hy); c.lineTo(cx + 22 * S.d, hy); c.lineTo(cx + 22 * S.d, hy + 10 * S.d); c.lineTo(cx, hy + 22 * S.d); c.lineTo(cx - 22 * S.d, hy + 10 * S.d); c.fill();
+    const live = p && p.k !== swung, u = live ? (now2 - p.at) / p.fl : -1, wind = live && u < 0;
+    c.fillStyle = '#e8e8f0'; c.fillRect(cx - 7 * S.d, my - 34 * S.d, 14 * S.d, 26 * S.d); c.fillStyle = '#ffe0c2'; c.beginPath(); c.arc(cx, my - 42 * S.d, 8 * S.d, 0, 7); c.fill(); c.fillStyle = '#24104f'; c.fillRect(cx - 9 * S.d, my - 52 * S.d, 18 * S.d, 6 * S.d);
+    if (wind) { const k = Math.max(0, Math.min(1, 1 + u * p.fl / 1400)); c.strokeStyle = '#e8e8f0'; c.lineWidth = 5 * S.d; c.beginPath(); c.moveTo(cx + 6 * S.d, my - 30 * S.d); c.lineTo(cx + 6 * S.d + Math.cos(-k * 3) * 16 * S.d, my - 30 * S.d + Math.sin(-k * 3) * 16 * S.d); c.stroke(); }
+    c.strokeStyle = 'rgba(255,255,255,.9)'; c.lineWidth = 3 * S.d; c.beginPath(); c.arc(cx, hy - 14 * S.d, 20 * S.d, 0, 7); c.stroke();
+    if (live && u >= 0 && u < 1.25) { const q = Math.min(1.25, u), y = my - 30 * S.d + (hy - 14 * S.d - (my - 30 * S.d)) * q ** 1.5, r = (3 + 17 * q ** 1.8) * S.d; c.fillStyle = '#fff'; c.beginPath(); c.arc(cx, y, r, 0, 7); c.fill(); c.strokeStyle = '#e0454a'; c.lineWidth = 1.5 * S.d; c.beginPath(); c.arc(cx - r * 0.5, y, r * 0.7, -0.9, 0.9); c.stroke();
+      c.strokeStyle = 'rgba(255,210,63,.95)'; c.lineWidth = 4 * S.d; c.beginPath(); c.arc(cx, hy - 14 * S.d, 20 * S.d + Math.max(0, 1 - u) * 110 * S.d, 0, 7); c.stroke(); }
+    if (hit?.res && hit.res.res !== 'k') { const t = (T - hit.t0) / 1000; if (t < 1.6) { const ang = (hit.res.ang || 0) * Math.PI / 180, d = Math.min(1, t / 1.4), far = hit.res.res === 'hr' ? 1.1 : hit.res.res === 'foul' ? 0.6 : 0.8;
+      const x = cx + Math.sin(ang) * W * 0.6 * d * far, y = hy - 14 * S.d - (hy - H * 0.05) * d * far - Math.sin(d * Math.PI) * H * 0.15; c.fillStyle = '#fff'; c.beginPath(); c.arc(x, y, Math.max(2, 14 * (1 - d)) * S.d, 0, 7); c.fill(); } }
+    if (!live && S.left() > 0 && !(hit && T - hit.t0 < 1500)) { c.fillStyle = '#fff'; c.font = `800 ${18 * S.d}px sans-serif`; c.textAlign = 'center'; c.fillText('투수가 준비 중…', cx, H * 0.55); }
+    if (swung && hit && T - hit.t0 < 400) { const k2 = (T - hit.t0) / 400; c.strokeStyle = '#8b5a2b'; c.lineWidth = 9 * S.d; c.lineCap = 'round'; c.beginPath(); const a2 = -2.2 + k2 * 2.6; c.moveTo(cx + 40 * S.d, hy); c.lineTo(cx + 40 * S.d + Math.cos(a2) * 90 * S.d, hy + Math.sin(a2) * 90 * S.d); c.stroke(); c.lineCap = 'butt'; }
+  });
+};
+
 // 방탈출: 내 쪽지 + 자물쇠 입력
 R.escape = g => {
   if (g.phase === 'intro' || g.phase === 'count') return sideIntro(g, '방탈출 · ' + g.sc, g.phase === 'count' ? '곧 첫 번째 방이 열려요' : '팀원마다 휴대폰에 다른 쪽지가 떠요. 내 쪽지를 소리 내어 알려 주고, 모은 단서로 자물쇠를 여세요!');
