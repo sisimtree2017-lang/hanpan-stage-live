@@ -170,10 +170,17 @@ function startScreen() {
   if (saved && live && live === String(saved.pin)) { app.innerHTML = `<div class="start"><div class="sbox"><h1>진행하던 방으로 돌아가는 중…</h1></div></div>`; sock.emit('host:resume', saved, x => { if (x?.ok) starting = false; else { try { sessionStorage.removeItem('hpl_live' + EK); } catch (e) {} startScreen(); } }); return; }
   lastHTML = ''; $('#cnt').textContent = '방 없음';
   app.innerHTML = `<div class="start"><div class="sbox"><div class="eb">NEW ROOM</div><h1>방 만들기</h1><p class="mute">행사 이름을 넣고 방을 만들면 참가자용 QR이 생겨요.</p>
-  <form id="cf"><input id="ct" maxlength="30" placeholder="${CH.on ? '행사 이름 (예: 2027 교회 체육대회)' : '행사 이름 (예: 2026 송년회)'}" autocomplete="off"><button class="pri" id="cGo">방 만들기</button></form></div>
+  <form id="cf"><input id="ct" maxlength="30" placeholder="${CH.on ? '행사 이름 (예: 2027 교회 체육대회)' : '행사 이름 (예: 2026 송년회)'}" autocomplete="off">
+  <div class="cteam"><label>팀 나누기<select id="cMode"><option value="">나중에 정하기</option><option value="pick">참가자가 직접 고르기</option><option value="auto">자동으로 나누기</option></select></label><label id="cNL" hidden>전체 팀 수<select id="cN">${[2, 3, 4, 5, 6, 7, 8].map(n => `<option ${n === 4 ? 'selected' : ''}>${n}</option>`).join('')}</select></label><label id="cML" hidden>팀당 인원<input type="number" id="cM" min="1" max="100" value="6"></label></div>
+  <button class="pri" id="cGo">방 만들기</button></form></div>
   <div id="resume"></div></div>`;
   $('#ct').focus();
-  $('#cf').onsubmit = e => { e.preventDefault(); $('#cGo').disabled = true; sock.emit('host:create', { title: $('#ct').value.trim(), ed: CH.on ? 'church' : '' }, r => { starting = false; store.set('host', r); }); };
+  $('#cMode').onchange = () => { $('#cNL').hidden = !$('#cMode').value; $('#cML').hidden = $('#cMode').value !== 'pick'; };
+  $('#cf').onsubmit = e => { e.preventDefault(); $('#cGo').disabled = true; const team = { mode: $('#cMode').value, n: +$('#cN').value, max: $('#cMode').value === 'pick' ? +$('#cM').value || 0 : undefined }; // QR이 뜨기 전에 팀 수부터 정함
+    sock.emit('host:create', { title: $('#ct').value.trim(), ed: CH.on ? 'church' : '' }, r => {
+    starting = false; store.set('host', r);
+    const mode = team.mode, n = team.n; if (mode) send('teams', { on: true, pick: mode === 'pick', max: team.max, count: n, names: mode === 'pick' ? Array.from({ length: n }, (_, i) => (i + 1) + '번') : undefined });
+  }); };
   if (saved) sock.emit('host:peek', saved, r => { if (!r?.ok) return; const box = $('#resume'); if (!box) return;
     box.innerHTML = `<button class="rbox" id="rGo"><span class="eb">이어서 하기</span><b>${esc(r.title || '이름 없는 방')}</b><span class="mute">참가자 ${r.count}명 · ${new Date(r.created).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })} 생성</span></button>`;
     $('#rGo').onclick = () => sock.emit('host:resume', saved, x => { if (x.ok) starting = false; if (!x.ok) { toast('이 방은 이미 종료되었어요'); box.innerHTML = ''; } }); });
