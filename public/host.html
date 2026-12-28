@@ -202,6 +202,10 @@ label{display:grid;gap:6px;font-weight:700;font-size:14px}
 @keyframes winGlow{to{transform:translateY(-8px) scale(1.04);box-shadow:0 0 0 3px var(--c),0 24px 60px color-mix(in srgb,var(--c) 45%,transparent)}}
 /* 하늘 박 */
 .bakrow{display:flex;gap:clamp(18px,4vw,70px);justify-content:center;align-items:flex-start;flex-wrap:wrap;width:100%}
+.bakrow.many{flex-wrap:nowrap;gap:10px}
+.bakrow.many>*{flex:1;min-width:0}
+.bakrow.many .bk{zoom:.72}
+.bakrow.many .bkcol .hbar{width:100%}
 .bkcol{display:flex;flex-direction:column;align-items:center;gap:10px;min-width:180px}.bkcol h3{color:var(--c);font-size:clamp(24px,2.6vw,38px)}.bkcol small{color:var(--mute);font-size:18px}
 .bakw{display:flex;flex-direction:column;align-items:center;transform-origin:50% 0;height:clamp(180px,26vh,260px)}
 .bakw .rp{width:3px;height:clamp(50px,8vh,80px);background:linear-gradient(#fff8,#fff3)}
