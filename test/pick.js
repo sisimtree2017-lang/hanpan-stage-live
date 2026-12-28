@@ -6,18 +6,20 @@ const URL = process.env.URL || 'http://localhost:3000', sleep = ms => new Promis
   const host = mk(); let H = {}; host.on('h', s => { H = { ...H, ...s }; });
   const room = await new Promise(r => host.emit('host:create', {}, r));
   const act = (a, m = {}) => new Promise(r => host.emit('host', { a, ...m }, r));
-  const join = (name, team, token) => new Promise(r => { const s = mk(); s.on('p', v => { s.v = v; }); s.emit('join', { pin: room.pin, name, team, token }, x => r({ s, x })); });
+  const join = (name, team, token) => new Promise(r => { const s = mk(); s.on('p', v => { s.v = v; }); s.emit('join', { pin: room.pin, name, team, token, dept: '경영지원팀' }, x => r({ s, x })); });
   const names = ['1번', '2번', '3번', '4번', '5번'], cnt = ps => names.map((_, i) => ps.filter(p => p.s.v.team.i === i).length);
 
-  await act('teams', { on: true, count: 5, names }); await sleep(200);
+  const info = () => new Promise(r => host.emit('info', { pin: room.pin }, r));
+  await act('teams', { on: true, count: 5, names }); await sleep(200); assert(!(await info()).dept);
   const auto = await Promise.all([...Array(10)].map((_, i) => join('자동' + i))); await sleep(500);
-  assert(auto.every(p => p.x.token && !p.x.pick)); assert.deepStrictEqual(cnt(auto), [2, 2, 2, 2, 2]); console.log('✓ 자동 배정은 그대로 (번호 묻지 않음, 2명씩)');
+  assert(auto.every(p => p.x.token && !p.x.pick && !p.s.v.dept)); assert.deepStrictEqual(cnt(auto), [2, 2, 2, 2, 2]); console.log('✓ 자동 배정은 그대로 (번호 묻지 않음, 2명씩)');
 
   await act('teams', { on: true, pick: true, max: 0, count: 5, names }); await sleep(300);
   assert(H.pickTeam); const before = auto.map(p => p.s.v.team.i);
   const ask = await join('번호없음'); assert(ask.x.err && ask.x.pick.length === 5 && !ask.x.token);
   for (const bad of [-1, 5, 1.5, 'x', '', null]) assert((await join('잘못', bad)).x.pick, 'bad ' + bad);
   const ps = await Promise.all([...Array(40)].map((_, i) => join('손님' + i, (i * 3) % 5))); await sleep(600);
+  assert((await info()).dept); assert(ps.every(p => p.s.v.dept === '경영지원팀')); assert(H.players.filter(p => p.d === '경영지원팀').length === 40); console.log('✓ 소속부서는 번호 고르는 방에서만 받음');
   ps.forEach((p, i) => assert.strictEqual(p.s.v.team.i, (i * 3) % 5)); console.log('✓ 40명이 고른 번호 그대로');
 
   const idOf = p => p.s.v.id;

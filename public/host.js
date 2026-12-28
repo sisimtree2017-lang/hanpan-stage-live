@@ -221,7 +221,7 @@ function patch(x, y) {
 function crowd() {
   const on = players.filter(p => p.on);
   if (!on.length) return `<p class="mute" style="font-size:20px">아직 아무도 없어요. 휴대폰 카메라로 QR을 찍으면 바로 들어옵니다.</p>`;
-  if (S.teamMode) return `<div style="display:grid;grid-template-columns:repeat(${Math.min(4, S.teamCount)},minmax(0,1fr));gap:12px;width:100%">${S.teamNames.map((n, i) => { const m = (S.pickTeam ? S.players : on).filter(p => p.t === i); return `<div style="background:rgba(0,0,0,.2);border-radius:18px;padding:12px;border-top:8px solid ${TC(i)}"><h3 style="font-size:24px;color:${TC(i)}">${esc(n)} <small class="mute" style="font:700 15px 'IBM Plex Sans KR'">${m.length}${S.pickTeam && S.pickMax ? '/' + S.pickMax : ''}명</small></h3><div class="crowd" style="min-height:0;margin-top:8px">${m.slice(0, 60).map(p => S.pickTeam ? `<button class="chip${p.on ? '' : ' off'}" data-move="${esc(p.id)}" title="눌러서 번호 바꾸기" style="--c:${TC(i)};--fc:#111">${esc(p.n)}</button>` : `<span class="chip" style="--c:${TC(i)};--fc:#111">${esc(p.n)}</span>`).join('')}${m.length > 60 ? `<span class="chip">+${m.length - 60}</span>` : ''}</div></div>`; }).join('')}</div>`;
+  if (S.teamMode) return `<div style="display:grid;grid-template-columns:repeat(${Math.min(4, S.teamCount)},minmax(0,1fr));gap:12px;width:100%">${S.teamNames.map((n, i) => { const m = (S.pickTeam ? players : on).filter(p => p.t === i); return `<div style="background:rgba(0,0,0,.2);border-radius:18px;padding:12px;border-top:8px solid ${TC(i)}"><h3 style="font-size:24px;color:${TC(i)}">${esc(n)} <small class="mute" style="font:700 15px 'IBM Plex Sans KR'">${m.length}${S.pickTeam && S.pickMax ? '/' + S.pickMax : ''}명</small></h3><div class="crowd" style="min-height:0;margin-top:8px">${m.slice(0, 60).map(p => S.pickTeam ? `<button class="chip${p.on ? '' : ' off'}" data-move="${esc(p.id)}" title="눌러서 번호 바꾸기" style="--c:${TC(i)};--fc:#111">${p.d ? `<small style="font-size:.78em;opacity:.75">${esc(p.d)}</small> ` : ''}${esc(p.n)}</button>` : `<span class="chip" style="--c:${TC(i)};--fc:#111">${esc(p.n)}</span>`).join('')}${m.length > 60 ? `<span class="chip">+${m.length - 60}</span>` : ''}</div></div>`; }).join('')}</div>`;
   return `<div class="crowd">${on.slice(-150).map(p => `<span class="chip">${esc(p.n)}</span>`).join('')}${on.length > 150 ? `<span class="chip">외 ${on.length - 150}명</span>` : ''}</div>`;
 }
 function lobby() {
@@ -482,7 +482,7 @@ function stage(g) {
     case 'draw': {
       if (g.phase === 'ready') body = `<div class="drum idle">🎁</div><div class="q">${IT(g, '경품 추첨')}</div><div class="stat"><div><b>${g.pool}</b><small>명 중 한 명</small></div></div>`;
       else if (g.phase === 'spin') body = `<div class="hint">두구두구…</div><div class="reel" id="reel" data-live="reel${g.di}"><div class="strip" id="strip"></div><i class="shade"></i></div>`;
-      else body = `<div class="hint">${CH.on ? '축복합니다!' : '축하합니다!'}</div><div class="winner"><span class="ring"></span><b>${esc(g.wname)}</b></div><p class="mute" style="font-size:20px">당첨자 휴대폰에 알림이 떴어요. 화면을 보여 주세요!</p>`;
+      else body = `<div class="hint">${CH.on ? '축복합니다!' : '축하합니다!'}</div><div class="winner"><span class="wring"></span><b style="${fitName(g.wname, 9, 'clamp(60px,10vw,160px)')}">${esc(g.wname)}</b></div><p class="mute" style="font-size:20px">당첨자 휴대폰에 알림이 떴어요. 화면을 보여 주세요!</p>`;
       extra = `<button class="ghost" data-a="drawex">이미 당첨된 사람 제외: ${g.exclude ? '켬' : '끔'}</button>`; break; }
   }
   if (g.phase === 'intro' && INTRO[g.id]) { body = introView(g); if (PRACTICE.includes(g.id)) extra = `<button class="ghost" data-a="practice">🔁 연습하기 (점수 없음)</button>`; }
@@ -534,10 +534,12 @@ let cdLast = 0; setInterval(() => { const c = $('#cd'); if (!(c && S?.game?.ends
 /* 경품 추첨 릴: 이름이 세로로 빠르게 돌다가 서서히 느려지며 당첨자에서 멈춤 */
 let reelRAF = 0;
 function slotStart() { cancelAnimationFrame(reelRAF); }
+// 소속부서까지 붙어 긴 이름은 한 줄에 들어가게 글자를 줄임
+const fitName = (n, max, size) => { const l = String(n || '').length; return l > max ? `white-space:nowrap;font-size:calc(${size} * ${(max / l).toFixed(2)})` : ''; };
 function slotBind() {
   const g = S.game, strip = $('#strip'), reel = $('#reel'); if (!strip || !reel || strip.dataset.on) return; strip.dataset.on = 1;
   const base = g.names?.length ? g.names : [g.wname], list = []; while (list.length < 46) list.push(...base); list.length = 46; list.push(g.wname, ...base.slice(0, 2));
-  strip.innerHTML = list.map(n => `<div>${esc(n)}</div>`).join('');
+  strip.innerHTML = list.map(n => `<div style="${fitName(n, 11, 'clamp(36px,5vw,76px)')}">${esc(n)}</div>`).join('');
   const H = reel.clientHeight / 3, last = 46, t0 = performance.now(), dur = Math.max(1500, g.endsAt - offset - Date.now() - 150); let prev = -1;
   const ease = x => 1 - Math.pow(1 - x, 4);
   const step = now => { if (!strip.isConnected) return; const x = Math.min(1, (now - t0) / dur), pos = ease(x) * last; strip.style.transform = `translateY(${-(pos - 1) * H}px)`;
@@ -558,7 +560,7 @@ function board() {
   const teams = S.teams ? S.teams.slice().sort((a, b) => b.s - a.s) : null;
   return `<section style="display:flex;flex-direction:column;flex:1"><div class="bar"><button class="ghost" data-a="back">← 돌아가기</button><h2>점수판</h2><span class="pill">이름을 누르면 내보내기</span></div><div class="screen" style="justify-content:flex-start">
   ${teams ? `<div class="row" style="justify-content:center">${teams.map((t, i) => `<div class="pill" style="font-size:22px;background:${TC(t.i)};color:#111">${i + 1}위 ${esc(t.n)} ${t.s}점 · ${t.m}명</div>`).join('')}</div>` : ''}
-  <div class="list">${top.map((p, i) => `<button class="li" data-kick="${esc(p.id)}" data-name="${esc(p.n)}" style="--c:${TC(p.t)};text-align:left"><span class="r">${i + 1}</span>${S.teamMode ? '<span class="dot"></span>' : ''}<span>${esc(p.n)}</span><span class="s">${p.s}점</span></button>`).join('') || '<p class="mute">아직 참가자가 없어요</p>'}</div>
+  <div class="list">${top.map((p, i) => `<button class="li" data-kick="${esc(p.id)}" data-name="${esc(p.n)}" style="--c:${TC(p.t)};text-align:left"><span class="r">${i + 1}</span>${S.teamMode ? '<span class="dot"></span>' : ''}<span>${p.d ? `<small class="mute" style="font-size:.7em">${esc(p.d)}</small> ` : ''}${esc(p.n)}</span><span class="s">${p.s}점</span></button>`).join('') || '<p class="mute">아직 참가자가 없어요</p>'}</div>
   <p class="note">전체 ${players.length}명 · 접속 중 ${S.on}명</p></div></section>`;
 }
 function awardView() {
@@ -646,8 +648,8 @@ $('#tCount').onchange = () => { drawNames(); if ($('#tPick').checked) numNames(t
 const pickUI = () => { $('#tMaxL').hidden = !$('#tPick').checked; $('#tSave').textContent = $('#tPick').checked ? '저장하기' : '저장하고 팀 다시 섞기'; };
 function numNames(on) { document.querySelectorAll('#tNames input').forEach((e, i) => { const num = (i + 1) + '번'; if (on && NAMES.includes(e.value)) e.value = num; else if (!on && e.value === num) e.value = NAMES[i]; }); }
 function moveUI(id) { // 대기 화면에서 이름을 누르면 진행자가 번호를 바꿔 줌
-  const p = S.players.find(x => x.id === id); if (!p) return;
-  $('#mvN').textContent = `${p.n} 님의 번호 바꾸기`;
+  const p = players.find(x => x.id === id); if (!p) return;
+  $('#mvN').textContent = `${p.d ? p.d + ' ' : ''}${p.n} 님의 번호 바꾸기`;
   $('#mvB').innerHTML = S.teamNames.map((n, i) => `<button data-n="${i}" ${i === p.t ? 'disabled' : ''} style="background:${TC(i)};color:#111;font-size:22px;min-width:96px">${esc(n)}</button>`).join('');
   $('#mvB').querySelectorAll('button').forEach(b => b.onclick = () => { send('move', { id, team: +b.dataset.n }); $('#dMove').close(); toast(`${p.n} 님을 ${S.teamNames[+b.dataset.n]}으로 옮겼어요`); });
   $('#dMove').showModal();
