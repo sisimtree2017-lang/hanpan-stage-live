@@ -221,7 +221,7 @@ function patch(x, y) {
 function crowd() {
   const on = players.filter(p => p.on);
   if (!on.length) return `<p class="mute" style="font-size:20px">아직 아무도 없어요. 휴대폰 카메라로 QR을 찍으면 바로 들어옵니다.</p>`;
-  if (S.teamMode) return `<div style="display:grid;grid-template-columns:repeat(${Math.min(4, S.teamCount)},minmax(0,1fr));gap:12px;width:100%">${S.teamNames.map((n, i) => { const m = (S.pickTeam ? players : on).filter(p => p.t === i); return `<div style="background:rgba(0,0,0,.2);border-radius:18px;padding:12px;border-top:8px solid ${TC(i)}"><h3 style="font-size:24px;color:${TC(i)}">${esc(n)} <small class="mute" style="font:700 15px 'IBM Plex Sans KR'">${m.length}${S.pickTeam && S.pickMax ? '/' + S.pickMax : ''}명</small></h3><div class="crowd" style="min-height:0;margin-top:8px">${m.slice(0, 60).map(p => S.pickTeam ? `<button class="chip${p.on ? '' : ' off'}" data-move="${esc(p.id)}" title="눌러서 번호 바꾸기" style="--c:${TC(i)};--fc:#111">${p.d ? `<small style="font-size:.78em;opacity:.75">${esc(p.d)}</small> ` : ''}${esc(p.n)}</button>` : `<span class="chip" style="--c:${TC(i)};--fc:#111">${esc(p.n)}</span>`).join('')}${m.length > 60 ? `<span class="chip">+${m.length - 60}</span>` : ''}</div></div>`; }).join('')}</div>`;
+  if (S.teamMode) return `<div style="display:grid;grid-template-columns:repeat(${Math.min(4, S.teamCount)},minmax(0,1fr));gap:12px;width:100%">${S.teamNames.map((n, i) => { const m = (S.pickTeam ? players : on).filter(p => p.t === i); return `<div style="background:rgba(0,0,0,.2);border-radius:18px;padding:12px;border-top:8px solid ${TC(i)}"><h3 style="font-size:24px;color:${TC(i)}">${esc(n)} <small class="mute" style="font:700 15px 'IBM Plex Sans KR'">${m.length}${S.pickTeam && S.pickMax ? '/' + S.pickMax : ''}명</small></h3><div class="crowd" style="min-height:0;margin-top:8px">${m.slice(0, 60).map(p => S.pickTeam ? `<button class="chip${p.on ? '' : ' off'}" data-move="${esc(p.id)}" title="눌러서 팀 바꾸기" style="--c:${TC(i)};--fc:#111">${p.d ? `<small style="font-size:.78em;opacity:.75">${esc(p.d)}</small> ` : ''}${esc(p.n)}</button>` : `<span class="chip" style="--c:${TC(i)};--fc:#111">${esc(p.n)}</span>`).join('')}${m.length > 60 ? `<span class="chip">+${m.length - 60}</span>` : ''}</div></div>`; }).join('')}</div>`;
   return `<div class="crowd">${on.slice(-150).map(p => `<span class="chip">${esc(p.n)}</span>`).join('')}${on.length > 150 ? `<span class="chip">외 ${on.length - 150}명</span>` : ''}</div>`;
 }
 function lobby() {
@@ -649,14 +649,14 @@ const pickUI = () => { $('#tMaxL').hidden = !$('#tPick').checked; $('#tSave').te
 function numNames(on) { document.querySelectorAll('#tNames input').forEach((e, i) => { const num = (i + 1) + '번'; if (on && NAMES.includes(e.value)) e.value = num; else if (!on && e.value === num) e.value = NAMES[i]; }); }
 function moveUI(id) { // 대기 화면에서 이름을 누르면 진행자가 번호를 바꿔 줌
   const p = players.find(x => x.id === id); if (!p) return;
-  $('#mvN').textContent = `${p.d ? p.d + ' ' : ''}${p.n} 님의 번호 바꾸기`;
+  $('#mvN').textContent = `${p.d ? p.d + ' ' : ''}${p.n} 님의 팀 바꾸기`;
   $('#mvB').innerHTML = S.teamNames.map((n, i) => `<button data-n="${i}" ${i === p.t ? 'disabled' : ''} style="background:${TC(i)};color:#111;font-size:22px;min-width:96px">${esc(n)}</button>`).join('');
-  $('#mvB').querySelectorAll('button').forEach(b => b.onclick = () => { send('move', { id, team: +b.dataset.n }); $('#dMove').close(); toast(`${p.n} 님을 ${S.teamNames[+b.dataset.n]}으로 옮겼어요`); });
+  $('#mvB').querySelectorAll('button').forEach(b => b.onclick = () => { send('move', { id, team: +b.dataset.n }); $('#dMove').close(); toast(`${p.n} 님을 ${S.teamNames[+b.dataset.n]} 팀으로 옮겼어요`); });
   $('#dMove').showModal();
 }
 $('#tPick').onchange = () => { const on = $('#tPick').checked; if (on) $('#tOn').checked = true; numNames(on); pickUI(); };
 $('#tOn').onchange = () => { if (!$('#tOn').checked && $('#tPick').checked) { $('#tPick').checked = false; numNames(false); pickUI(); } };
-$('#tSave').onclick = () => { send('teams', { on: $('#tOn').checked, pick: $('#tPick').checked, max: +$('#tMax').value || 0, count: +$('#tCount').value, names: [...document.querySelectorAll('#tNames input')].map(i => i.value) }); $('#dTeams').close(); toast($('#tPick').checked ? '이제 참가자가 입장할 때 테이블 번호를 골라요' : '팀을 다시 배정했어요'); };
+$('#tSave').onclick = () => { send('teams', { on: $('#tOn').checked, pick: $('#tPick').checked, max: +$('#tMax').value || 0, count: +$('#tCount').value, names: [...document.querySelectorAll('#tNames input')].map(i => i.value) }); $('#dTeams').close(); toast($('#tPick').checked ? '이제 참가자가 입장할 때 팀을 골라요' : '팀을 다시 배정했어요'); };
 $('#tLock').onclick = () => { send('lock'); $('#dTeams').close(); };
 $('#tReset').onclick = () => { if ($('#tReset').dataset.arm) { send('resetScores'); $('#dTeams').close(); toast('점수를 초기화했어요'); $('#tReset').dataset.arm = ''; $('#tReset').textContent = '전체 점수 초기화'; } else { $('#tReset').dataset.arm = 1; $('#tReset').textContent = '정말 초기화할까요? 한 번 더'; } };
 

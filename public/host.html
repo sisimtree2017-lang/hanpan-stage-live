@@ -382,9 +382,9 @@ html.church .qrov{background:radial-gradient(1200px 700px at 50% 40%,#1d3f86,#08
 
 <dialog id="dTeams"><div class="dh"><h2>팀 설정</h2><button data-close>닫기</button></div><div class="db">
   <label style="display:flex;align-items:center;gap:10px;font-size:18px"><input type="checkbox" id="tOn" style="width:24px;height:24px"> 팀전으로 진행 (아래 항목을 켜지 않으면 자동 배정)</label>
-  <label style="display:flex;align-items:center;gap:10px;font-size:18px"><input type="checkbox" id="tPick" style="width:24px;height:24px"> 참가자가 테이블 번호를 직접 고르기 (이름표·좌석 번호가 있을 때)</label>
+  <label style="display:flex;align-items:center;gap:10px;font-size:18px"><input type="checkbox" id="tPick" style="width:24px;height:24px"> 참가자가 입장할 때 팀을 직접 고르기 (받은 번호·팀 이름대로, 또는 자유 선택)</label>
   <label>팀 수<select id="tCount"></select></label>
-  <label id="tMaxL" hidden>테이블당 인원 (다 차면 그 번호는 못 고름, 비우면 제한 없음)<input type="number" id="tMax" min="1" max="100"></label>
+  <label id="tMaxL" hidden>팀당 인원 (다 차면 그 팀은 못 고름, 비우면 제한 없음)<input type="number" id="tMax" min="1" max="100"></label>
   <div class="grid2" id="tNames"></div>
   <div class="row"><button class="pri" id="tSave">저장하고 팀 다시 섞기</button><button class="ghost" id="tLock">입장 마감</button><button class="ghost" id="tReset">전체 점수 초기화</button></div>
   <p class="note">점수판에서 이름을 누르면 해당 참가자를 내보낼 수 있어요.</p>

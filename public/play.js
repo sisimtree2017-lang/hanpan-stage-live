@@ -35,12 +35,12 @@ function joinForm(err) {
 }
 function pickForm(name, names, full = [], msg = '') { // 테이블 번호를 직접 고르는 방: 번호를 누르고 확인해야 입장, 입장 뒤에는 진행자만 바꿀 수 있음
   $('#top').hidden = true; key = '';
-  app.innerHTML = `<div class="card center" style="gap:4px"><div class="mid">테이블 번호를 고르세요</div><p class="mute" style="margin:0">${msg ? `<b style="color:var(--sun)">${esc(msg)}</b><br>이름표 번호가 맞다면 진행자에게 말씀해 주세요` : '이름표에 적힌 번호를 눌러 주세요'}</p></div><div class="tpick">${names.map((n, i) => `<button type="button" data-t="${i}" style="--c:${TC(i)}" ${full[i] ? 'disabled' : ''}>${esc(n)}${full[i] ? '<small>마감</small>' : ''}</button>`).join('')}</div><button class="ghost" id="pb" style="min-height:52px">소속부서, 이름 다시 쓰기</button>`;
+  app.innerHTML = `<div class="card center" style="gap:4px"><div class="mid">우리 팀을 고르세요</div><p class="mute" style="margin:0">${msg ? `<b style="color:var(--sun)">${esc(msg)}</b><br>정해진 팀이 맞다면 진행자에게 말씀해 주세요` : '받은 번호나 팀 이름이 있으면 그것을 눌러 주세요'}</p></div><div class="tpick">${names.map((n, i) => `<button type="button" data-t="${i}" style="--c:${TC(i)}" ${full[i] ? 'disabled' : ''}>${esc(n)}${full[i] ? '<small>마감</small>' : ''}</button>`).join('')}</div><button class="ghost" id="pb" style="min-height:52px">소속부서, 이름 다시 쓰기</button>`;
   app.querySelectorAll('[data-t]').forEach(b => b.onclick = () => pickSure(name, +b.dataset.t, names[+b.dataset.t]));
   $('#pb').onclick = () => joinForm();
 }
 function pickSure(name, i, label) {
-  app.innerHTML = `<div class="card center" style="gap:8px"><div class="big" style="color:${TC(i)}">${esc(label)}</div><div class="mid">이름표 번호와 같나요?</div><p class="mute" style="margin:0">입장하면 바꿀 수 없어요</p></div><button class="pri" id="py" style="min-height:64px">네, 입장할게요</button><button class="ghost" id="pb" style="min-height:52px">다시 고르기</button>`;
+  app.innerHTML = `<div class="card center" style="gap:8px"><div class="big" style="color:${TC(i)}">${esc(label)}</div><div class="mid">이 팀으로 입장할까요?</div><p class="mute" style="margin:0">입장하면 바꿀 수 없어요</p></div><button class="pri" id="py" style="min-height:64px">네, 입장할게요</button><button class="ghost" id="pb" style="min-height:52px">다시 고르기</button>`;
   $('#py').onclick = () => { $('#py').disabled = true; doJoin(name, i); };
   $('#pb').onclick = () => doJoin(name); // 번호 없이 물어 최신 마감 상태로 다시 표시
 }

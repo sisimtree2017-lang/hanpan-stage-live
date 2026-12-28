@@ -943,7 +943,7 @@ io.on('connection', sock => {
       if (r.players.size >= MAX_PLAYERS) return cb({ err: '인원이 가득 찼어요.' });
       let name = clip(m.name, 12); if (!name) return cb({ err: '닉네임을 입력해 주세요.' });
       const tn = pickOn(r) ? pickNo(r, m.team) : assignTeam(r); 
-      if (pickOn(r)) { const full = pickFull(r); if (tn < 0 || full[tn]) return cb({ err: tn < 0 ? '테이블 번호를 골라 주세요.' : `${r.teamNames[tn]}은 자리가 다 찼어요.`, pick: r.teamNames.slice(0, r.teamCount), full, was: tn < 0 ? undefined : tn, pin: r.pin }); }
+      if (pickOn(r)) { const full = pickFull(r); if (tn < 0 || full[tn]) return cb({ err: tn < 0 ? '팀을 골라 주세요.' : `${r.teamNames[tn]} 팀은 자리가 다 찼어요.`, pick: r.teamNames.slice(0, r.teamCount), full, was: tn < 0 ? undefined : tn, pin: r.pin }); }
       const names = new Set([...r.players.values()].map(x => x.name)); let k = 2, base = name; while (names.has(name)) name = base + k++;
       p = { token: rid(16), id: rid(6), name, dept: pickOn(r) ? clip(m.dept, 12) : '', team: tn, score: 0, sid: null, joined: now() }; r.players.set(p.token, p);
     }
