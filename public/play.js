@@ -31,9 +31,22 @@ function joinForm(err) {
   $('#jf').onsubmit = e => { e.preventDefault(); const n = $('#jn').value.trim(); if (!n) return toast('닉네임을 입력해 주세요'); ls.set('name', n); doJoin(n); };
   $('#jn').focus();
 }
-function doJoin(name) {
-  sock.emit('join', { pin, name, token, ed: CH.on ? 'church' : '' }, r => {
-    if (r.err) { if (token) { ls.del('tok_' + pin); token = null; } return joinForm(r.err); }
+const pickBtns = (names, cur) => `<div class="tpick">${names.map((n, i) => `<button type="button" data-t="${i}" class="${i === cur ? 'on' : ''}" style="--c:${TC(i)}">${esc(n)}</button>`).join('')}</div>`;
+function pickForm(name, names) { // 테이블 번호를 직접 고르는 방: 번호를 눌러야 입장
+  $('#top').hidden = true; key = '';
+  app.innerHTML = `<div class="card center" style="gap:4px"><div class="mid">테이블 번호를 고르세요</div><p class="mute" style="margin:0">이름표에 적힌 번호를 누르면 바로 입장해요</p></div>${pickBtns(names)}<button class="ghost" id="pb" style="min-height:52px">닉네임 다시 쓰기</button>`;
+  app.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { app.querySelectorAll('[data-t]').forEach(x => { x.disabled = true; }); doJoin(name, +b.dataset.t); });
+  $('#pb').onclick = () => joinForm();
+}
+function pickAgain() { // 대기 화면에서 번호 바꾸기
+  app.innerHTML = `<div class="card center" style="gap:4px"><div class="mid">테이블 번호 바꾸기</div><p class="mute" style="margin:0">이름표에 적힌 번호를 눌러 주세요</p></div>${pickBtns(P.pick, P.team?.i)}<button class="ghost" id="pb" style="min-height:52px">그대로 두기</button>`;
+  app.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { sock.emit('team', +b.dataset.t); render(); });
+  $('#pb').onclick = () => render();
+}
+function doJoin(name, team) {
+  sock.emit('join', { pin, name, token, team, ed: CH.on ? 'church' : '' }, r => {
+    if (r.pick && name) return pickForm(name, r.pick);
+    if (r.err) { if (token) { ls.del('tok_' + pin); token = null; } return joinForm(r.pick ? '' : r.err); }
     token = r.token; pin = r.pin; joined = true; ls.set('tok_' + pin, token); ls.set('pin', pin);
     if (qs.get('pin')) history.replaceState(null, '', CH.base);
     app.innerHTML = `<div class="card center"><div class="mid">입장 완료!</div><p class="mute">큰 화면을 봐 주세요</p></div>`;
@@ -48,7 +61,7 @@ sock.on('p', s => {
   $('#tdot').style.setProperty('--c', s.team ? TC(s.team.i) : 'var(--sun)'); $('#tdot').hidden = !s.team;
   const g = s.game;
   const my = g ? JSON.stringify([g.my, g.myVote, g.thrown, LIVE_IDS.includes(g.id) ? 0 : g.mine, g.foul, g.won, g.alive, g.place, g.side, g.hand, g.speaker, g.guessed, g.k, g.hint ? 1 : 0, g.wrong?.t, g.ms, g.mem, g.clues?.join('|')]) : '';
-  const k = g ? [g.id, g.phase, g.i, g.round, my].join('|') : 'lobby' + (s.team ? s.team.i : '');
+  const k = g ? [g.id, g.phase, g.i, g.round, my].join('|') : 'lobby' + (s.team ? s.team.i + s.team.n : '') + (s.pick ? 'p' + s.pick.join() : '');
   if (k !== key) { key = k; render(prev); } else live();
 });
 const left = () => P?.game?.endsAt ? Math.max(0, Math.ceil((P.game.endsAt - (Date.now() + offset)) / 1000)) : 0;
@@ -64,9 +77,10 @@ function render() {
   if (g && (!curG || curG.id !== g.id)) curG = { id: g.id, n: g.name, s0: P.score };
   if (!g && curG) { const d = P.score - curG.s0; lastRes = { n: curG.n, g: d > 0 ? d : 0 }; curG = null; }
   if (!g) {
-    app.innerHTML = `<div class="card hero"><div class="eyebrow">WAITING</div><div class="big holo">${esc(P.name)}</div>${P.team ? `<span class="teamb" style="--c:${TC(P.team.i)}">${esc(P.team.n)} 팀</span>` : ''}<p class="mute" style="margin:6px 0 0">곧 게임이 시작돼요</p></div>
+    app.innerHTML = `<div class="card hero"><div class="eyebrow">WAITING</div><div class="big holo">${esc(P.name)}</div>${P.team ? `<span class="teamb" style="--c:${TC(P.team.i)}">${esc(P.team.n)} 팀</span>` : ''}<p class="mute" style="margin:6px 0 0">곧 게임이 시작돼요</p>${P.pick ? `<button class="ghost" id="chg" style="margin-top:12px;min-height:44px">번호 바꾸기</button>` : ''}</div>
     <div class="stats"><div class="card"><b id="onc">${P.on}</b><small>명 접속 중</small></div><div class="card"><b>${P.score.toLocaleString()}</b><small>내 점수</small></div></div>
     <div class="card steps"><div class="eyebrow" style="letter-spacing:${lastRes ? '.04em' : ''}">${lastRes ? '방금 끝난 게임' : 'NEXT'}</div>${lastRes ? `<p class="mid" style="margin:10px 0 4px">${esc(lastRes.n)} ${lastRes.g ? '+' + lastRes.g.toLocaleString() + '점' : ''}</p><p class="mute" style="margin:0">${lastRes.g ? '좋아요! 다음 게임도 이 기세로' : '다음 게임에서 역전해요!'}</p>` : `<p class="mid" style="margin:10px 0 4px">곧 첫 게임이 시작돼요</p><p class="mute" style="margin:0">화면을 켜 두면 게임이 시작될 때 이 화면이 컨트롤러로 바뀌어요</p>`}</div>`;
+    if (P.pick) $('#chg').onclick = pickAgain;
     return;
   }
   if (g.phase === 'end') {

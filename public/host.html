@@ -377,7 +377,8 @@ html.church .qrov{background:radial-gradient(1200px 700px at 50% 40%,#1d3f86,#08
 <div class="toast" id="toast"></div>
 
 <dialog id="dTeams"><div class="dh"><h2>팀 설정</h2><button data-close>닫기</button></div><div class="db">
-  <label style="display:flex;align-items:center;gap:10px;font-size:18px"><input type="checkbox" id="tOn" style="width:24px;height:24px"> 팀전으로 진행 (참가자를 팀에 자동 배정)</label>
+  <label style="display:flex;align-items:center;gap:10px;font-size:18px"><input type="checkbox" id="tOn" style="width:24px;height:24px"> 팀전으로 진행 (아래 항목을 켜지 않으면 자동 배정)</label>
+  <label style="display:flex;align-items:center;gap:10px;font-size:18px"><input type="checkbox" id="tPick" style="width:24px;height:24px"> 참가자가 테이블 번호를 직접 고르기 (이름표·좌석 번호가 있을 때)</label>
   <label>팀 수<select id="tCount"></select></label>
   <div class="grid2" id="tNames"></div>
   <div class="row"><button class="pri" id="tSave">저장하고 팀 다시 섞기</button><button class="ghost" id="tLock">입장 마감</button><button class="ghost" id="tReset">전체 점수 초기화</button></div>

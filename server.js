@@ -54,7 +54,7 @@ const rooms = new Map();
 function newPin() { let p; do { p = String(1000 + crypto.randomInt(9000)); } while (rooms.has(p)); return p; }
 function makeRoom(title, ed) {
   const ch = ed === 'church';
-  const r = { title: clip(title, 30) || '', pin: newPin(), hostToken: rid(16), created: now(), last: now(), locked: false, teamMode: false, teamCount: 4, ed: ch ? 'church' : '',
+  const r = { title: clip(title, 30) || '', pin: newPin(), hostToken: rid(16), created: now(), last: now(), locked: false, teamMode: false, pickTeam: false, teamCount: 4, ed: ch ? 'church' : '',
     teamNames: ch ? CHURCH_TEAMS.slice() : ['레드', '옐로', '민트', '핑크', '스카이', '퍼플', '오렌지', '라임'], players: new Map(), packs: { ...(ch ? { ...DEF, ...CHURCH_DEF } : DEF) }, packVer: PACK_VER, game: null, winners: new Set(), plVer: 1, sent: {} };
   rooms.set(r.pin, r); return r;
 }
@@ -64,6 +64,8 @@ function assignTeam(r) {
   return c.indexOf(Math.min(...c));
 }
 function rebalance(r) { let i = 0; for (const p of shuffle([...r.players.values()])) p.team = i++ % r.teamCount; r.plVer++; }
+const pickOn = r => !!(r.teamMode && r.pickTeam); // 참가자가 테이블(팀) 번호를 직접 고르는 방
+const pickNo = (r, v) => { const n = v == null || v === '' ? NaN : +v; return Number.isInteger(n) && n >= 0 && n < r.teamCount ? n : -1; };
 function teamScores(r) {
   const t = Array.from({ length: r.teamCount }, (_, i) => ({ i, n: r.teamNames[i], s: 0, m: 0 }));
   for (const p of r.players.values()) if (t[p.team]) { t[p.team].s += p.score; t[p.team].m++; }
@@ -595,7 +597,9 @@ function hostAction(r, m, sock) {
     case 'drawex': if (g && g.id === 'draw') g.exclude = !g.exclude; break;
     case 'end': clearTimeout(r.timer); r.game = null; break;
     case 'lock': r.locked = !r.locked; break;
-    case 'teams': if (g) return '게임 중에는 팀을 바꿀 수 없어요. 게임을 끝낸 뒤 바꿔 주세요.'; r.teamMode = !!m.on; r.teamCount = Math.min(8, Math.max(2, +m.count || r.teamCount)); if (Array.isArray(m.names)) m.names.forEach((n, i) => { if (i < 8) r.teamNames[i] = clip(n, 10) || r.teamNames[i]; }); rebalance(r); break;
+    case 'teams': if (g) return '게임 중에는 팀을 바꿀 수 없어요. 게임을 끝낸 뒤 바꿔 주세요.'; r.teamMode = !!m.on; r.pickTeam = !!(m.on && m.pick); r.teamCount = Math.min(8, Math.max(2, +m.count || r.teamCount)); if (Array.isArray(m.names)) m.names.forEach((n, i) => { if (i < 8) r.teamNames[i] = clip(n, 10) || r.teamNames[i]; });
+      if (pickOn(r)) { for (const p of r.players.values()) if (p.team >= r.teamCount) p.team = assignTeam(r); r.plVer++; } else rebalance(r); // 직접 고른 번호는 섞지 않음
+      break;
     case 'bots': {
       if (+m.n > 0) { let k = [...r.players.values()].filter(p => p.bot).length; const n = Math.min(+m.n, MAX_PLAYERS - r.players.size, 100);
         for (let i = 0; i < n; i++) { k++; const p = { token: rid(16), id: rid(6), name: '🤖봇' + k, team: assignTeam(r), score: 0, sid: 'bot:' + rid(6), bot: true, joined: now(), skill: 0.45 + Math.random() * 0.45 }; r.players.set(p.token, p); } }
@@ -646,7 +650,7 @@ async function runAI(r, m, sock) {
 function plist(r) { return [...r.players.values()].map(p => ({ id: p.id, n: p.name, t: p.team, s: p.score, on: !!p.sid })); }
 function hostView(r, full) {
   const g = r.game, on = connected(r).length;
-  const v = { title: r.title || '', pin: r.pin, ed: r.ed || '', now: now(), locked: r.locked, teamMode: r.teamMode, teamCount: r.teamCount, teamNames: r.teamNames.slice(0, r.teamCount), count: r.players.size, on, ai: !!anthropic, teams: r.teamMode ? teamScores(r) : null };
+  const v = { title: r.title || '', pin: r.pin, ed: r.ed || '', now: now(), locked: r.locked, teamMode: r.teamMode, pickTeam: pickOn(r), teamCount: r.teamCount, teamNames: r.teamNames.slice(0, r.teamCount), count: r.players.size, on, ai: !!anthropic, teams: r.teamMode ? teamScores(r) : null };
   if (full || r.sent.plVer !== r.plVer) { v.players = plist(r); r.sent.plVer = r.plVer; }
   if (full) v.packs = r.packs;
   if (!g) return v;
@@ -705,7 +709,7 @@ function rankOf(r, p) {
 function playerView(r, p) {
   const g = r.game, ts = r.teamMode ? teamScores(r) : null;
   let on = 0; for (const q of r.players.values()) if (q.sid) on++;
-  const v = { now: now(), pin: r.pin, ed: r.ed || '', name: p.name, id: p.id, score: p.score, rank: rankOf(r, p), total: r.players.size, on, team: r.teamMode ? { i: p.team, n: r.teamNames[p.team], s: ts[p.team]?.s } : null };
+  const v = { now: now(), pin: r.pin, ed: r.ed || '', name: p.name, id: p.id, score: p.score, rank: rankOf(r, p), total: r.players.size, on, team: r.teamMode ? { i: p.team, n: r.teamNames[p.team], s: ts[p.team]?.s } : null, pick: pickOn(r) ? r.teamNames.slice(0, r.teamCount) : undefined };
   if (!g) return v;
   const G_ = { practice: g.practice, id: g.id, name: g.name, phase: g.phase, endsAt: g.endsAt, i: g.i, n: g.n, gain: g.gain.get(p.token) || 0 };
   if (GAMES[g.id].type === 'q' && g.items && g.i >= 0 && g.i < g.n) {
@@ -770,6 +774,7 @@ const markMe = (r, p) => { (r.dirtyMe ||= new Set()).add(p.token); r.dirtyLive =
 
 /* ---------------- player actions (휴대폰·테스트 봇 공용) ---------------- */
 const ACT = {};
+ACT.team = (r, p, v) => { if (!p || !pickOn(r)) return; if (r.game) return; const n = pickNo(r, v); if (n < 0 || n === p.team) return; p.team = n; r.plVer++; touch(r); };
 ACT.ans = (r, p, v, emit) => { if (!p || !r.game || GAMES[r.game.id].type !== 'q') return; qAnswer(r, p, v); markMe(r, p); };
 ACT.guess = (r, p, v, emit) => { const g = r?.game; if (!p || g?.id !== 'liar' || g.phase !== 'guess' || p.token !== g.liar || g.guess) return;
   const txt = clip(v, 20); if (!norm(txt)) return; g.guess = { t: txt, ok: !!judge(txt, g.word) }; markMe(r, p); setTimer(r, 1200, () => liarEnd(r)); };
@@ -931,8 +936,9 @@ io.on('connection', sock => {
       if (r.locked) return cb({ err: '입장이 마감되었어요.' });
       if (r.players.size >= MAX_PLAYERS) return cb({ err: '인원이 가득 찼어요.' });
       let name = clip(m.name, 12); if (!name) return cb({ err: '닉네임을 입력해 주세요.' });
+      const tn = pickOn(r) ? pickNo(r, m.team) : assignTeam(r); if (tn < 0) return cb({ err: '테이블 번호를 골라 주세요.', pick: r.teamNames.slice(0, r.teamCount), pin: r.pin });
       const names = new Set([...r.players.values()].map(x => x.name)); let k = 2, base = name; while (names.has(name)) name = base + k++;
-      p = { token: rid(16), id: rid(6), name, team: assignTeam(r), score: 0, sid: null, joined: now() }; r.players.set(p.token, p);
+      p = { token: rid(16), id: rid(6), name, team: tn, score: 0, sid: null, joined: now() }; r.players.set(p.token, p);
     }
     if (p.sid && p.sid !== sock.id) io.to(p.sid).emit('replaced');
     p.sid = sock.id; sock.data.pin = r.pin; sock.data.tok = p.token; r.plVer++;
@@ -954,7 +960,7 @@ function save() {
   saveT = null;
   try {
     fs.mkdirSync(DATA, { recursive: true });
-    const data = [...rooms.values()].map(r => ({ title: r.title, ed: r.ed || '', pin: r.pin, hostToken: r.hostToken, created: r.created, last: r.last, locked: r.locked, teamMode: r.teamMode, teamCount: r.teamCount, teamNames: r.teamNames, packs: r.packs, packVer: r.packVer, winners: [...r.winners], players: [...r.players.values()].filter(p => !p.bot).map(p => ({ token: p.token, id: p.id, name: p.name, team: p.team, score: p.score, joined: p.joined })) }));
+    const data = [...rooms.values()].map(r => ({ title: r.title, ed: r.ed || '', pin: r.pin, hostToken: r.hostToken, created: r.created, last: r.last, locked: r.locked, teamMode: r.teamMode, pickTeam: !!r.pickTeam, teamCount: r.teamCount, teamNames: r.teamNames, packs: r.packs, packVer: r.packVer, winners: [...r.winners], players: [...r.players.values()].filter(p => !p.bot).map(p => ({ token: p.token, id: p.id, name: p.name, team: p.team, score: p.score, joined: p.joined })) }));
     fs.writeFileSync(path.join(DATA, 'rooms.tmp'), JSON.stringify(data)); fs.renameSync(path.join(DATA, 'rooms.tmp'), path.join(DATA, 'rooms.json'));
   } catch (e) { console.error('save failed', e.message); }
 }

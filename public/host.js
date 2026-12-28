@@ -637,11 +637,16 @@ $('#bAward').onclick = () => { view = 'award'; lastHTML = ''; render(); SFX.drum
 document.querySelectorAll('[data-close]').forEach(b => b.onclick = () => b.closest('dialog').close());
 
 /* team dialog */
-$('#bTeams').onclick = () => { if (!S) return; $('#tOn').checked = S.teamMode; $('#tCount').innerHTML = [2, 3, 4, 5, 6, 7, 8].map(n => `<option ${n === S.teamCount ? 'selected' : ''}>${n}</option>`).join(''); drawNames(); $('#tLock').textContent = S.locked ? '입장 다시 열기' : '입장 마감'; $('#dTeams').showModal(); };
+$('#bTeams').onclick = () => { if (!S) return; $('#tOn').checked = S.teamMode; $('#tPick').checked = !!S.pickTeam; pickUI(); $('#tCount').innerHTML = [2, 3, 4, 5, 6, 7, 8].map(n => `<option ${n === S.teamCount ? 'selected' : ''}>${n}</option>`).join(''); drawNames(); $('#tLock').textContent = S.locked ? '입장 다시 열기' : '입장 마감'; $('#dTeams').showModal(); };
 const NAMES = CH.on ? CH.TEAMS : ['레드', '옐로', '민트', '핑크', '스카이', '퍼플', '오렌지', '라임'];
 function drawNames() { const n = +$('#tCount').value, cur = [...document.querySelectorAll('#tNames input')].map(i => i.value); $('#tNames').innerHTML = Array.from({ length: n }, (_, i) => `<label style="color:${TC(i)}">${i + 1}팀 이름<input maxlength="10" value="${esc(cur[i] ?? S.teamNames[i] ?? NAMES[i])}"></label>`).join(''); }
-$('#tCount').onchange = drawNames;
-$('#tSave').onclick = () => { send('teams', { on: $('#tOn').checked, count: +$('#tCount').value, names: [...document.querySelectorAll('#tNames input')].map(i => i.value) }); $('#dTeams').close(); toast('팀을 다시 배정했어요'); };
+$('#tCount').onchange = () => { drawNames(); if ($('#tPick').checked) numNames(true); };
+// 번호 고르기를 켜면 팀 이름을 1번·2번…으로 채우고(직접 쓴 이름은 그대로), 끄면 원래 이름으로
+const pickUI = () => { $('#tSave').textContent = $('#tPick').checked ? '저장하기' : '저장하고 팀 다시 섞기'; };
+function numNames(on) { document.querySelectorAll('#tNames input').forEach((e, i) => { const num = (i + 1) + '번'; if (on && NAMES.includes(e.value)) e.value = num; else if (!on && e.value === num) e.value = NAMES[i]; }); }
+$('#tPick').onchange = () => { const on = $('#tPick').checked; if (on) $('#tOn').checked = true; numNames(on); pickUI(); };
+$('#tOn').onchange = () => { if (!$('#tOn').checked && $('#tPick').checked) { $('#tPick').checked = false; numNames(false); pickUI(); } };
+$('#tSave').onclick = () => { send('teams', { on: $('#tOn').checked, pick: $('#tPick').checked, count: +$('#tCount').value, names: [...document.querySelectorAll('#tNames input')].map(i => i.value) }); $('#dTeams').close(); toast($('#tPick').checked ? '이제 참가자가 입장할 때 테이블 번호를 골라요' : '팀을 다시 배정했어요'); };
 $('#tLock').onclick = () => { send('lock'); $('#dTeams').close(); };
 $('#tReset').onclick = () => { if ($('#tReset').dataset.arm) { send('resetScores'); $('#dTeams').close(); toast('점수를 초기화했어요'); $('#tReset').dataset.arm = ''; $('#tReset').textContent = '전체 점수 초기화'; } else { $('#tReset').dataset.arm = 1; $('#tReset').textContent = '정말 초기화할까요? 한 번 더'; } };
 
