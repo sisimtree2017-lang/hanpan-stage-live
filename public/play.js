@@ -35,7 +35,8 @@ function joinForm(err) {
 }
 function pickForm(name, names, full = [], msg = '') { // 테이블 번호를 직접 고르는 방: 번호를 누르고 확인해야 입장, 입장 뒤에는 진행자만 바꿀 수 있음
   $('#top').hidden = true; key = '';
-  app.innerHTML = `<div class="card center" style="gap:4px"><div class="mid">우리 팀을 고르세요</div><p class="mute" style="margin:0">${msg ? `<b style="color:var(--sun)">${esc(msg)}</b><br>정해진 팀이 맞다면 진행자에게 말씀해 주세요` : '받은 번호나 팀 이름이 있으면 그것을 눌러 주세요'}</p></div><div class="tpick">${names.map((n, i) => `<button type="button" data-t="${i}" style="--c:${TC(i)}" ${full[i] ? 'disabled' : ''}>${esc(n)}${full[i] ? '<small>마감</small>' : ''}</button>`).join('')}</div><button class="ghost" id="pb" style="min-height:52px">소속부서, 이름 다시 쓰기</button>`;
+  app.innerHTML = `<div class="card center" style="gap:4px"><div class="mid">우리 팀을 고르세요</div><p class="mute" style="margin:0">${msg ? `<b style="color:var(--sun)">${esc(msg)}</b><br>정해진 팀이 맞다면 진행자에게 말씀해 주세요` : '받은 번호나 팀 이름이 있으면 그것을 누르고,<br>없으면 랜덤으로 뽑아 주세요'}</p></div><div class="tpick">${names.map((n, i) => `<button type="button" data-t="${i}" style="--c:${TC(i)}" ${full[i] ? 'disabled' : ''}>${esc(n)}${full[i] ? '<small>마감</small>' : ''}</button>`).join('')}</div><button class="pri" id="pr" style="min-height:60px;font-size:20px" ${names.every((_, i) => full[i]) ? 'disabled' : ''}>🎲 랜덤으로 뽑기</button><button class="ghost" id="pb" style="min-height:52px">소속부서, 이름 다시 쓰기</button>`;
+  $('#pr').onclick = () => { $('#pr').disabled = true; doJoin(name, 'rand'); };
   app.querySelectorAll('[data-t]').forEach(b => b.onclick = () => pickSure(name, +b.dataset.t, names[+b.dataset.t]));
   $('#pb').onclick = () => joinForm();
 }

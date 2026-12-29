@@ -67,6 +67,11 @@ function rebalance(r) { let i = 0; for (const p of shuffle([...r.players.values(
 const pickOn = r => !!(r.teamMode && r.pickTeam); // 참가자가 테이블(팀) 번호를 직접 고르는 방
 const pickNo = (r, v) => { const n = v == null || v === '' ? NaN : +v; return Number.isInteger(n) && n >= 0 && n < r.teamCount ? n : -1; };
 const pickFull = r => { const c = Array(r.teamCount).fill(0); if (r.pickMax) for (const p of r.players.values()) if (p.team < r.teamCount) c[p.team]++; return c.map(n => !!r.pickMax && n >= r.pickMax); }; // 자리가 찬 번호
+function pickRandom(r) { // 랜덤으로 뽑기: 자리가 남은 팀 중 인원이 가장 적은 팀들에서 하나 (모두 찼으면 -1)
+  const c = Array(r.teamCount).fill(0), full = pickFull(r); for (const p of r.players.values()) if (p.team < r.teamCount) c[p.team]++;
+  const open = c.map((_, i) => i).filter(i => !full[i]); if (!open.length) return -1;
+  const min = Math.min(...open.map(i => c[i])); return pick(open.filter(i => c[i] === min));
+}
 function teamScores(r) {
   const t = Array.from({ length: r.teamCount }, (_, i) => ({ i, n: r.teamNames[i], s: 0, m: 0 }));
   for (const p of r.players.values()) if (t[p.team]) { t[p.team].s += p.score; t[p.team].m++; }
@@ -942,7 +947,7 @@ io.on('connection', sock => {
       if (r.locked) return cb({ err: '입장이 마감되었어요.' });
       if (r.players.size >= MAX_PLAYERS) return cb({ err: '인원이 가득 찼어요.' });
       let name = clip(m.name, 12); if (!name) return cb({ err: '닉네임을 입력해 주세요.' });
-      const tn = pickOn(r) ? pickNo(r, m.team) : assignTeam(r); 
+      const tn = !pickOn(r) ? assignTeam(r) : m.team === 'rand' ? pickRandom(r) : pickNo(r, m.team); 
       if (pickOn(r)) { const full = pickFull(r); if (tn < 0 || full[tn]) return cb({ err: tn < 0 ? '팀을 골라 주세요.' : `${r.teamNames[tn]} 팀은 자리가 다 찼어요.`, pick: r.teamNames.slice(0, r.teamCount), full, was: tn < 0 ? undefined : tn, pin: r.pin }); }
       const names = new Set([...r.players.values()].map(x => x.name)); let k = 2, base = name; while (names.has(name)) name = base + k++;
       p = { token: rid(16), id: rid(6), name, dept: pickOn(r) ? clip(m.dept, 12) : '', team: tn, score: 0, sid: null, joined: now() }; r.players.set(p.token, p);

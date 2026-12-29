@@ -46,5 +46,12 @@ const URL = process.env.URL || 'http://localhost:3000', sleep = ms => new Promis
   ok[0].s.disconnect(); await sleep(200); assert((await join('새손님', 2)).x.err); const b2 = await join(null, undefined, ok[0].x.token); assert(b2.x.token); console.log('✓ 잠깐 끊긴 사람 자리는 유지');
   await act('move', { id: ok[1].s.v.id, team: 0 }); assert((await join('제자리', 2)).x.token); console.log('✓ 진행자가 한 명을 옮기면 그 자리가 다시 열림');
   const rest = await Promise.all([...Array(33)].map((_, i) => join('나머지' + i, [1, 3, 4, 0, 5, 6][i % 6]))); assert(rest.every(p => p.x.token)); console.log('✓ 40명 모두 입장');
+
+  // 랜덤으로 뽑기: 40명이 7팀에 5~6명씩, 자리 제한도 지킴
+  const room3 = await new Promise(r => host.emit('host:create', {}, r)); room.pin = room3.pin;
+  await act('teams', { on: true, pick: true, max: 6, count: 7, names: n7 }); await sleep(200);
+  const rnd = await Promise.all([...Array(42)].map((_, i) => join('랜덤' + i, 'rand'))); await sleep(300); assert(rnd.every(p => p.x.token));
+  const seq = rnd.slice(0, 14).map(p => p.s.v.team.i).join(''); assert(seq !== '01234560123456'); assert.deepStrictEqual(n7.map((_, t) => rnd.filter(p => p.s.v.team.i === t).length), Array(7).fill(6));
+  assert((await join('초과', 'rand')).x.err); console.log('✓ 랜덤으로 뽑기: 42명이 7팀에 6명씩, 다 차면 입장 안 됨');
   process.exit(0);
 })().catch(e => { console.error('✗', e.message, e.stack.split('\n')[1]); process.exit(1); });
