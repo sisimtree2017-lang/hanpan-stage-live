@@ -64,9 +64,17 @@ sock.on('p', s => {
   $('#tdot').style.setProperty('--c', s.team ? TC(s.team.i) : 'var(--sun)'); $('#tdot').hidden = !s.team;
   const g = s.game;
   const my = g ? JSON.stringify([g.my, g.myVote, g.thrown, LIVE_IDS.includes(g.id) ? 0 : g.mine, g.foul, g.won, g.alive, g.place, g.side, g.hand, g.speaker, g.guessed, g.k, g.hint ? 1 : 0, g.wrong?.t, g.ms, g.mem, g.clues?.join('|')]) : '';
-  const k = g ? [g.id, g.phase, g.i, g.round, my].join('|') : 'lobby' + (s.team ? s.team.i + s.team.n : '');
+  const k = g ? [g.id, g.phase, g.i, g.round, my].join('|') : 'lobby' + (s.team ? s.team.i + s.team.n : '') + (s.awards || []).map(x => x.id);
   if (k !== key) { key = k; render(prev); } else live();
+  awardPop(s.awards || []);
 });
+let awSeen = null; // 상을 받으면 휴대폰에도 알림. 다시 접속했을 때는 띄우지 않고 대기 화면에만 표시
+function awardPop(ls) {
+  const nw = awSeen && ls.filter(x => !awSeen.has(x.id)).pop(); awSeen = new Set(ls.map(x => x.id)); const o = $('#awpop');
+  if (o && !awSeen.has(o.dataset.id)) o.remove(); if (!nw) return; $('#awpop')?.remove();
+  const e = document.createElement('div'); e.id = 'awpop'; e.dataset.id = nw.id; e.innerHTML = `<div class="em">🏆</div><div class="mid">${esc(nw.t)}</div><div class="big">${esc(P.name)}</div><p>축하합니다! 앞으로 나와 주세요</p><button>확인</button>`;
+  e.querySelector('button').onclick = () => e.remove(); document.body.append(e); buzz(WIN_B);
+}
 const left = () => P?.game?.endsAt ? Math.max(0, Math.ceil((P.game.endsAt - (Date.now() + offset)) / 1000)) : 0;
 const leftTxt = () => { const l = left(); return l >= 100 ? Math.floor(l / 60) + ':' + String(l % 60).padStart(2, '0') : l + '초'; };
 setInterval(() => { const t = $('#left'); if (t) t.textContent = leftTxt(); }, 250);
@@ -80,7 +88,7 @@ function render() {
   if (g && (!curG || curG.id !== g.id)) curG = { id: g.id, n: g.name, s0: P.score };
   if (!g && curG) { const d = P.score - curG.s0; lastRes = { n: curG.n, g: d > 0 ? d : 0 }; curG = null; }
   if (!g) {
-    app.innerHTML = `<div class="card hero"><div class="eyebrow">WAITING</div>${P.dept ? `<div class="mute" style="font-weight:700;font-size:18px">${esc(P.dept)}</div>` : ''}<div class="big holo">${esc(P.name)}</div>${P.team ? `<span class="teamb" style="--c:${TC(P.team.i)}">${esc(P.team.n)} 팀</span>` : ''}<p class="mute" style="margin:6px 0 0">곧 게임이 시작돼요</p></div>
+    app.innerHTML = `<div class="card hero"><div class="eyebrow">WAITING</div>${P.dept ? `<div class="mute" style="font-weight:700;font-size:18px">${esc(P.dept)}</div>` : ''}<div class="big holo">${esc(P.name)}</div>${P.team ? `<span class="teamb" style="--c:${TC(P.team.i)}">${esc(P.team.n)} 팀</span>` : ''}${(P.awards || []).map(x => `<span class="teamb" style="--c:var(--sun)">🏆 ${esc(x.t)}</span>`).join('')}<p class="mute" style="margin:6px 0 0">곧 게임이 시작돼요</p></div>
     <div class="stats"><div class="card"><b id="onc">${P.on}</b><small>명 접속 중</small></div><div class="card"><b>${P.score.toLocaleString()}</b><small>내 점수</small></div></div>
     <div class="card steps"><div class="eyebrow" style="letter-spacing:${lastRes ? '.04em' : ''}">${lastRes ? '방금 끝난 게임' : 'NEXT'}</div>${lastRes ? `<p class="mid" style="margin:10px 0 4px">${esc(lastRes.n)} ${lastRes.g ? '+' + lastRes.g.toLocaleString() + '점' : ''}</p><p class="mute" style="margin:0">${lastRes.g ? '좋아요! 다음 게임도 이 기세로' : '다음 게임에서 역전해요!'}</p>` : `<p class="mid" style="margin:10px 0 4px">곧 첫 게임이 시작돼요</p><p class="mute" style="margin:0">화면을 켜 두면 게임이 시작될 때 이 화면이 컨트롤러로 바뀌어요</p>`}</div>`;
     return;

@@ -136,6 +136,8 @@ sock.on('h', s => { if (starting) return;
 sock.on('ai', r => { stat(r.ok ? `완료! ${r.n}개가 준비됐어요. 아래에서 확인하고 고칠 수 있습니다.` : r.msg, !r.ok); if (r.ok) { packs[r.game] = r.text; if ($('#pGame').value === r.game) $('#pText').value = r.text; } $('#pAI').disabled = $('#pAIadd').disabled = false; });
 
 function onChange(a, b) {
+  const cur = s => (s?.awards || []).find(x => x.id === s.aw), wa = cur(a), wb = cur(b); // 상 발표
+  if (wb && view === 'award') { if (!wb.w && wa?.id !== wb.id) { SFX.drum(); AUD.duck(4); } else if (wb.w && wa?.id === wb.id && !wa.w) { SFX.fan(); confetti(240); } }
   const pa = a?.game?.phase, pb = b.game?.phase, ka = a?.game && a.game.id + a.game.i + (a.game.round || ''), kb = b.game && b.game.id + b.game.i + (b.game.round || '');
   if (pa === pb && ka === kb) return;
   if (pb === 'rev' || pb === 'end' || pb === 'won') { AUD.duck(pb === 'rev' ? 2 : 3.5); if (b.game.id === 'rps' && pb === 'rev') SFX.drum(); else if (pb === 'won' || pb === 'end') SFX.fan(); else SFX.reveal(); if (pb !== 'rev') confetti(160); }
@@ -571,14 +573,40 @@ function board() {
   <p class="note">전체 ${players.length}명 · 접속 중 ${S.on}명</p></div></section>`;
 }
 function awardView() {
-  const r = players.slice().sort((a, b) => b.s - a.s), ord = [r[1], r[0], r[2]].filter(Boolean), h = ['100%', '72%', '52%'];
+  const aw = S.aw && (S.awards || []).find(x => x.id === S.aw);
+  if (aw) { const one = aw.w && aw.w.length === 1, nm = w => (w.d ? w.d + ' ' : '') + w.n;
+    return `<section style="display:flex;flex-direction:column;flex:1"><div class="bar"><button class="ghost" data-a="awList">← 시상식으로</button><h2>오늘의 시상식</h2></div><div class="screen">
+  <div class="q awt">${esc(aw.t)}</div>${aw.w ? `<div class="awws${aw.w.length > 2 ? ' many' : ''}">${aw.w.map(w => `<div class="winner"><span class="wring"></span><b style="font-size:${one ? 'clamp(60px,10vw,160px)' : 'clamp(36px,5vw,76px)'};${fitName(nm(w), one ? 9 : 14, one ? 'clamp(60px,10vw,160px)' : 'clamp(36px,5vw,76px)')}">${esc(nm(w))}</b></div>`).join('')}</div><div class="hint">${CH.on ? '축복합니다!' : '축하합니다!'}</div>` : `<div class="awwait"><i></i><i></i><i></i></div><div class="hint">과연 누구일까요?</div>`}
+  </div><div class="ctrl">${aw.w ? `<button class="pri" data-a="awNew">다른 상 주기</button><button data-a="cele">축하 한 번 더</button><button data-awdel="${aw.id}">이 상 취소</button>` : ''}</div></section>`; }
+  const r = players.slice().sort((a, b) => b.s - a.s), ord = [r[1], r[0], r[2]].filter(Boolean), cp = (S.teams && S.teams.length > 4) || (S.awards || []).length, h = cp ? ['60%', '46%', '32%'] : ['100%', '72%', '52%'];
   const teams = S.teams ? S.teams.slice().sort((a, b) => b.s - a.s) : null;
-  return `<section style="display:flex;flex-direction:column;flex:1"><div class="bar"><button class="ghost" data-a="back">← 돌아가기</button><h2>${CH.on ? '오늘의 축복 시상식' : '오늘의 시상식'}</h2></div><div class="screen">
+  return `<section style="display:flex;flex-direction:column;flex:1"><div class="bar"><button class="ghost" data-a="back">← 돌아가기</button><h2>${CH.on ? '오늘의 축복 시상식' : '오늘의 시상식'}</h2><button class="pri" data-a="awNew" style="margin-left:auto">상 주기</button></div><div class="screen">
   ${teams ? `<div class="q">우승 ${esc(teams[0].n)} 팀!</div>` : `<div class="q">${r[0] ? esc(r[0].n) + ' 우승!' : ''}</div>`}
-  <div class="podium">${ord.map(p => { const k = r.indexOf(p); return `<div class="pd" style="--c:${k === 0 ? 'var(--sun)' : k === 1 ? '#d7d3cc' : 'var(--t6)'}"><div class="tn">${esc(p.n)}</div><div class="ts">${p.s}점</div><div class="blk" style="height:${h[k]};animation-delay:${(2 - k) * .5}s">${k + 1}</div></div>`; }).join('')}</div>
+  <div class="podium"${cp ? ' style="height:30vh"' : ''}>${ord.map(p => { const k = r.indexOf(p); return `<div class="pd" style="--c:${k === 0 ? 'var(--sun)' : k === 1 ? '#d7d3cc' : 'var(--t6)'}"><div class="tn">${esc(p.n)}</div><div class="ts">${p.s}점</div><div class="blk" style="height:${h[k]};animation-delay:${(2 - k) * .5}s">${k + 1}</div></div>`; }).join('')}</div>
   ${teams ? `<div class="row" style="justify-content:center">${teams.map((t, i) => `<span class="pill" style="font-size:20px">${i + 1}위 ${esc(t.n)} ${t.s}점</span>`).join('')}</div>` : ''}${CH.on ? CH.verse('award', 'sm') : ''}
+  ${(S.awards || []).length ? `<div class="row awls">${S.awards.map(x => `<button data-awshow="${x.id}"><small>${esc(x.t)}</small>${x.w ? esc(x.w.map(w => w.n).join(', ')) : ''}</button>`).join('')}</div>` : ''}
   </div><div class="ctrl"><button class="pri" data-a="cele">축하 한 번 더</button></div></section>`;
 }
+/* 상 주기: 상 이름과 정하는 방법을 고르고 발표 */
+const AW = [['게임 1등', 'top'], ['최고의 열정상', 'pick'], ['최고의 응원상', 'pick'], ['행운상', 'rand']]; let awHow = 'top', awId = '';
+function awUI() {
+  document.querySelectorAll('#awHow button').forEach(b => b.classList.toggle('sel', b.dataset.h === awHow));
+  document.querySelectorAll('#awC button').forEach(b => b.classList.toggle('sel', b.dataset.t === $('#awT').value));
+  $('#awTop').hidden = awHow !== 'top'; $('#awPick').hidden = awHow !== 'pick'; $('#awRand').hidden = awHow !== 'rand';
+  const q = $('#awQ').value.trim(), ls = players.filter(p => !q || ((p.d || '') + ' ' + p.n).includes(q)).sort((a, b) => a.n.localeCompare(b.n, 'ko'));
+  $('#awP').innerHTML = ls.map(p => `<button data-p="${p.id}" class="${p.id === awId ? 'sel' : ''}">${p.d ? `<small>${esc(p.d)}</small> ` : ''}${esc(p.n)}</button>`).join('') || '<span class="mute">맞는 이름이 없어요</span>';
+}
+function awOpen() {
+  awHow = 'top'; awId = ''; $('#awT').value = '게임 1등'; $('#awQ').value = '';
+  $('#awC').innerHTML = AW.map(([t, h]) => `<button data-t="${t}" data-h="${h}">${t}</button>`).join('');
+  $('#awG').innerHTML = '<option value="">오늘 전체 점수</option>' + (S.log || []).map(l => `<option>${esc(l.n)}</option>`).join('');
+  $('#awE').textContent = ''; awUI(); $('#dAward').showModal();
+}
+$('#awC').onclick = e => { const b = e.target.closest('button'); if (!b) return; $('#awT').value = b.dataset.t; awHow = b.dataset.h; awUI(); };
+$('#awHow').onclick = e => { const b = e.target.closest('button'); if (b) { awHow = b.dataset.h; awUI(); } };
+$('#awP').onclick = e => { const b = e.target.closest('button'); if (b) { awId = b.dataset.p; awUI(); } };
+$('#awQ').oninput = $('#awT').oninput = awUI;
+$('#awGo').onclick = async () => { const r = await send('award', { title: $('#awT').value, how: awHow, game: $('#awG').value, id: awId }); if (r?.err) { $('#awE').textContent = r.err; return; } $('#dAward').close(); };
 
 /* ---------- 게임 시작 전 설정: 규칙 + 시간 고르기 ---------- */
 const dS = document.createElement('dialog'); dS.id = 'dSetup'; document.body.append(dS);
@@ -612,11 +640,15 @@ app.addEventListener('click', async e => {
   const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
   if (d.start) return setup(d.start);
   if (d.move) return moveUI(d.move);
+  if (d.awshow) return send('awardShow', { id: d.awshow });
+  if (d.awdel) { if (d.arm) send('awardDel', { id: d.awdel }); else { b.dataset.arm = 1; b.textContent = '정말 취소할까요? 한 번 더'; } return; }
   if (d.liar != null) return send('liar', { cat: +d.liar });
   if (d.kick) { if (b.dataset.arm === '1') { send('kick', { id: d.kick }); toast(`${d.name} 님을 내보냈어요`); } else { b.dataset.arm = '1'; b.querySelector('.s').textContent = '한 번 더 누르면 내보내기'; setTimeout(() => { b.dataset.arm = ''; render(); }, 3000); } return; }
   const a = d.a; if (!a) return;
   if (a === 'board') { view = 'board'; lastHTML = ''; return render(); }
   if (a === 'back') { view = 'main'; lastHTML = ''; return render(); }
+  if (a === 'awNew') return awOpen();
+  if (a === 'awList') return send('awardShow');
   if (a === 'cele') { SFX.fan(); confetti(220); return; }
   if (a === 'draw' || (a === 'next' && S.game?.id === 'draw')) return send('draw');
   send(a);
@@ -643,7 +675,7 @@ $('#bNew').onclick = () => { if (!confirm('새 방을 만들까요?\n지금 방�
 $('#bMenu').onclick = e => { e.stopPropagation(); $('#menu').hidden = !$('#menu').hidden; };
 document.addEventListener('click', e => { if (!e.target.closest('#bMenu')) $('#menu').hidden = true; });
 $('#bBoard').onclick = () => { view = 'board'; lastHTML = ''; render(); };
-$('#bAward').onclick = () => { view = 'award'; lastHTML = ''; render(); SFX.drum(); AUD.duck(4); setTimeout(() => { SFX.fan(); confetti(240); }, 1500); };
+$('#bAward').onclick = () => { if (S.aw) { S.aw = 0; send('awardShow'); } view = 'award'; lastHTML = ''; render(); SFX.drum(); AUD.duck(4); setTimeout(() => { SFX.fan(); confetti(240); }, 1500); };
 document.querySelectorAll('[data-close]').forEach(b => b.onclick = () => b.closest('dialog').close());
 
 /* team dialog */

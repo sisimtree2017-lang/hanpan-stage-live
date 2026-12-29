@@ -55,7 +55,7 @@ function newPin() { let p; do { p = String(1000 + crypto.randomInt(9000)); } whi
 function makeRoom(title, ed) {
   const ch = ed === 'church';
   const r = { title: clip(title, 30) || '', pin: newPin(), hostToken: rid(16), created: now(), last: now(), locked: false, teamMode: false, pickTeam: false, pickMax: 6, teamCount: 4, ed: ch ? 'church' : '',
-    teamNames: ch ? CHURCH_TEAMS.slice() : ['레드', '옐로', '민트', '핑크', '스카이', '퍼플', '오렌지', '라임'], players: new Map(), packs: { ...(ch ? { ...DEF, ...CHURCH_DEF } : DEF) }, packVer: PACK_VER, game: null, winners: new Set(), plVer: 1, sent: {} };
+    teamNames: ch ? CHURCH_TEAMS.slice() : ['레드', '옐로', '민트', '핑크', '스카이', '퍼플', '오렌지', '라임'], players: new Map(), packs: { ...(ch ? { ...DEF, ...CHURCH_DEF } : DEF) }, packVer: PACK_VER, game: null, winners: new Set(), awards: [], log: [], aw: 0, plVer: 1, sent: {} };
   rooms.set(r.pin, r); return r;
 }
 const connected = r => [...r.players.values()].filter(p => p.sid);
@@ -294,6 +294,8 @@ function endGame(r) {
     if (r.teamMode && g.syncRank[0]) for (const p of r.players.values()) if (p.team === g.syncRank[0].i && g.gain.has(p.token)) award(r, p, 300);
   }
   g.phase = 'end';
+  if (!g.practice && g.gain.size) { const top = Math.max(...g.gain.values()); // 게임별 1등 기록 (시상식의 '게임 1등'에 씀)
+    r.log = r.log.filter(x => x.n !== g.name).concat({ n: g.name, s: top, w: [...g.gain].filter(x => x[1] === top).map(([t]) => r.players.get(t)?.id).filter(Boolean) }); }
   g.rank = [...g.gain].sort((a, b) => b[1] - a[1]).slice(0, 10).map(([t, s]) => ({ n: r.players.get(t)?.name || '?', s, team: r.players.get(t)?.team }));
 }
 
@@ -615,7 +617,22 @@ function hostAction(r, m, sock) {
       else for (const p of [...r.players.values()]) if (p.bot) r.players.delete(p.token);
       r.plVer++; r.dirtyH = true; break; }
     case 'kick': { const p = [...r.players.values()].find(x => x.id === m.id); if (p) { if (p.sid) io.to(p.sid).emit('kicked'); r.players.delete(p.token); r.plVer++; } break; }
-    case 'resetScores': for (const p of r.players.values()) p.score = 0; r.winners.clear(); r.plVer++; break;
+    case 'resetScores': for (const p of r.players.values()) p.score = 0; r.winners.clear(); r.awards = []; r.log = []; r.aw = 0; r.plVer++; break;
+    case 'award': { // 게임 1등, 최고의 열정상 같은 상 주기. how: top(점수 1등, game=게임 이름) / pick(진행자가 고름) / rand(무작위)
+      const t = clip(m.title, 16), all = [...r.players.values()]; if (!t) return '상 이름을 적어 주세요.';
+      if (r.awards.some(x => x.at > now())) return '지금 발표 중이에요.';
+      if (r.awards.length >= 40) return '상은 40개까지 줄 수 있어요.';
+      let w = [];
+      if (m.how === 'pick') w = all.filter(p => p.id === m.id);
+      else if (m.how === 'rand') { const on = connected(r), got = new Set(r.awards.flatMap(x => x.w.map(y => y.id))), rest = on.filter(p => !got.has(p.id)); if (on.length) w = [pick(rest.length ? rest : on)]; } // 아직 상을 못 받은 사람 먼저
+      else if (m.game) { const l = r.log.find(x => x.n === m.game); if (l) w = all.filter(p => l.w.includes(p.id)); }
+      else { const top = Math.max(0, ...all.map(p => p.score)); if (top) w = all.filter(p => p.score === top); }
+      if (!w.length) return m.how === 'pick' ? '받을 사람을 골라 주세요.' : m.how === 'rand' ? '접속한 참가자가 없어요.' : '아직 점수가 없어요. 게임을 한 판 한 뒤 발표해 주세요.';
+      if (w.length > 4) return `1등이 ${w.length}명으로 같은 점수예요. 이름 고르기나 무작위로 정해 주세요.`;
+      const x = { id: rid(6), t, at: now() + 3000, w: w.map(p => ({ id: p.id, n: p.name, d: p.dept || undefined })) }; r.awards.push(x); r.aw = x.id;
+      setTimeout(() => touch(r), 3050); break; }
+    case 'awardShow': r.aw = r.awards.some(x => x.id === m.id) ? m.id : 0; break;
+    case 'awardDel': r.awards = r.awards.filter(x => x.id !== m.id); if (r.aw === m.id) r.aw = 0; break;
     case 'pack': if (DEF[m.game] !== undefined) r.packs[m.game] = String(m.text || '').slice(0, 20000); break;
     case 'packReset': if (DEF[m.game] !== undefined) r.packs[m.game] = defOf(r)[m.game]; break;
     case 'ai': runAI(r, m, sock); break;
@@ -659,7 +676,8 @@ async function runAI(r, m, sock) {
 function plist(r) { return [...r.players.values()].map(p => ({ id: p.id, n: p.name, d: p.dept || undefined, t: p.team, s: p.score, on: !!p.sid })); }
 function hostView(r, full) {
   const g = r.game, on = connected(r).length;
-  const v = { title: r.title || '', pin: r.pin, ed: r.ed || '', now: now(), locked: r.locked, teamMode: r.teamMode, pickTeam: pickOn(r), pickMax: r.pickMax, teamCount: r.teamCount, teamNames: r.teamNames.slice(0, r.teamCount), count: r.players.size, on, ai: !!anthropic, teams: r.teamMode ? teamScores(r) : null };
+  const v = { title: r.title || '', pin: r.pin, ed: r.ed || '', now: now(), locked: r.locked, teamMode: r.teamMode, pickTeam: pickOn(r), pickMax: r.pickMax, teamCount: r.teamCount, teamNames: r.teamNames.slice(0, r.teamCount), count: r.players.size, on, ai: !!anthropic, teams: r.teamMode ? teamScores(r) : null,
+    aw: r.aw || undefined, log: r.log.map(x => ({ n: x.n, k: x.w.length })), awards: r.awards.map(x => x.at > now() ? { id: x.id, t: x.t } : { id: x.id, t: x.t, w: x.w }) }; // 발표 전에는 이름을 보내지 않음
   if (full || r.sent.plVer !== r.plVer) { v.players = plist(r); r.sent.plVer = r.plVer; }
   if (full) v.packs = r.packs;
   if (!g) return v;
@@ -719,6 +737,7 @@ function playerView(r, p) {
   const g = r.game, ts = r.teamMode ? teamScores(r) : null;
   let on = 0; for (const q of r.players.values()) if (q.sid) on++;
   const v = { now: now(), pin: r.pin, ed: r.ed || '', name: p.name, dept: p.dept || undefined, id: p.id, score: p.score, rank: rankOf(r, p), total: r.players.size, on, team: r.teamMode ? { i: p.team, n: r.teamNames[p.team], s: ts[p.team]?.s } : null };
+  const aw = r.awards.filter(x => x.at <= now() && x.w.some(y => y.id === p.id)); if (aw.length) v.awards = aw.map(x => ({ id: x.id, t: x.t }));
   if (!g) return v;
   const G_ = { practice: g.practice, id: g.id, name: g.name, phase: g.phase, endsAt: g.endsAt, i: g.i, n: g.n, gain: g.gain.get(p.token) || 0 };
   if (GAMES[g.id].type === 'q' && g.items && g.i >= 0 && g.i < g.n) {
@@ -972,14 +991,14 @@ function save() {
   saveT = null;
   try {
     fs.mkdirSync(DATA, { recursive: true });
-    const data = [...rooms.values()].map(r => ({ title: r.title, ed: r.ed || '', pin: r.pin, hostToken: r.hostToken, created: r.created, last: r.last, locked: r.locked, teamMode: r.teamMode, pickTeam: !!r.pickTeam, pickMax: r.pickMax, teamCount: r.teamCount, teamNames: r.teamNames, packs: r.packs, packVer: r.packVer, winners: [...r.winners], players: [...r.players.values()].filter(p => !p.bot).map(p => ({ token: p.token, id: p.id, name: p.name, dept: p.dept, team: p.team, score: p.score, joined: p.joined })) }));
+    const data = [...rooms.values()].map(r => ({ title: r.title, ed: r.ed || '', pin: r.pin, hostToken: r.hostToken, created: r.created, last: r.last, locked: r.locked, teamMode: r.teamMode, pickTeam: !!r.pickTeam, pickMax: r.pickMax, teamCount: r.teamCount, teamNames: r.teamNames, packs: r.packs, packVer: r.packVer, winners: [...r.winners], awards: r.awards, log: r.log, players: [...r.players.values()].filter(p => !p.bot).map(p => ({ token: p.token, id: p.id, name: p.name, dept: p.dept, team: p.team, score: p.score, joined: p.joined })) }));
     fs.writeFileSync(path.join(DATA, 'rooms.tmp'), JSON.stringify(data)); fs.renameSync(path.join(DATA, 'rooms.tmp'), path.join(DATA, 'rooms.json'));
   } catch (e) { console.error('save failed', e.message); }
 }
 function load() {
   try {
     const data = JSON.parse(fs.readFileSync(path.join(DATA, 'rooms.json'), 'utf8'));
-    for (const d of data) { if (now() - d.last > ROOM_TTL) continue; const D = defOf(d), old = (d.packVer || 1) < PACK_VER, pk = { ...D, ...d.packs }; if (old) { pk.quiz = D.quiz; pk.ox = D.ox; pk.cho = D.cho; pk.liar = D.liar; } delete pk.emo; const r = { pickMax: 6, ...d, packVer: PACK_VER, packs: pk, winners: new Set(d.winners), players: new Map(d.players.map(p => [p.token, { ...p, sid: null }])), game: null, plVer: 1, sent: {} }; rooms.set(r.pin, r); }
+    for (const d of data) { if (now() - d.last > ROOM_TTL) continue; const D = defOf(d), old = (d.packVer || 1) < PACK_VER, pk = { ...D, ...d.packs }; if (old) { pk.quiz = D.quiz; pk.ox = D.ox; pk.cho = D.cho; pk.liar = D.liar; } delete pk.emo; const r = { pickMax: 6, awards: [], log: [], aw: 0, ...d, packVer: PACK_VER, packs: pk, winners: new Set(d.winners), players: new Map(d.players.map(p => [p.token, { ...p, sid: null }])), game: null, plVer: 1, sent: {} }; rooms.set(r.pin, r); }
     console.log('restored rooms:', rooms.size);
   } catch (e) { /* first boot */ }
 }

@@ -236,6 +236,10 @@ label{display:grid;gap:6px;font-weight:700;font-size:14px}
 .reel::after{content:"";position:absolute;left:12px;right:12px;top:33.3%;height:33.4%;border-radius:14px;border:3px solid var(--sun);pointer-events:none}
 .winner{position:relative;display:grid;place-items:center;padding:30px 70px;border-radius:26px;background:var(--gold-grad);background-size:220% 100%;animation:popin .7s var(--spring),holo 7s linear infinite}
 .winner b{font:900 clamp(60px,10vw,160px) var(--disp);color:#14121c;line-height:1.1}
+.awt{color:var(--sun)}.screen:has(.awws.many){gap:10px}.awws.many{gap:20px}.awws.many .winner{padding:8px 30px!important}.awws.many .winner b{font-size:clamp(28px,3.6vw,56px)!important}.awws{display:flex;flex-wrap:wrap;gap:34px;justify-content:center;max-width:100%}.awws .winner:not(:only-child){padding:18px 38px}
+.awwait{display:flex;gap:22px;padding:60px 0}.awwait i{width:34px;height:34px;border-radius:50%;background:var(--sun);animation:awb .7s ease-in-out infinite alternate}.awwait i:nth-child(2){animation-delay:.2s}.awwait i:nth-child(3){animation-delay:.4s}@keyframes awb{to{transform:translateY(-34px);opacity:.5}}
+.awls{justify-content:center}.awls button{font-size:20px}.awls small{display:block;color:var(--sun);font-size:14px}
+#dAward .db>*{margin-top:12px}#dAward input,#dAward select{width:100%}#awP{max-height:34vh;overflow:auto;margin-top:10px}.awb button.sel{background:var(--sun);color:#14121c}.awb button.sel small{color:inherit}
 .winner .wring{position:absolute;inset:-14px;border-radius:34px;border:3px solid var(--sun);animation:ring 1.6s ease-out infinite}
 @keyframes ring{from{opacity:.9;transform:scale(1)}to{opacity:0;transform:scale(1.12)}}
 /* 성냥개비 */
@@ -392,6 +396,14 @@ html.church .qrov{background:radial-gradient(1200px 700px at 50% 40%,#1d3f86,#08
   <p class="note">점수판에서 이름을 누르면 해당 참가자를 내보낼 수 있어요.</p>
 </div></dialog>
 
+<dialog id="dAward"><div class="dh"><h2>상 주기</h2><button data-close>닫기</button></div><div class="db">
+  <b>상 이름</b><input id="awT" maxlength="16" placeholder="예) 최고의 열정상"><div class="row awb" id="awC"></div>
+  <b>정하는 방법</b><div class="row awb" id="awHow"><button data-h="top">점수 1등</button><button data-h="pick">이름 고르기</button><button data-h="rand">무작위 뽑기</button></div>
+  <div id="awTop"><select id="awG"></select></div>
+  <div id="awPick" hidden><input id="awQ" placeholder="이름이나 소속으로 찾기"><div class="row awb" id="awP"></div></div>
+  <p id="awRand" class="mute" hidden>접속한 참가자 가운데 아직 상을 받지 않은 사람을 먼저 뽑아요.</p>
+  <p id="awE" style="color:var(--sun);font-weight:700;margin-bottom:0"></p><div class="row" style="justify-content:flex-end"><button class="pri" id="awGo">발표하기</button></div>
+</div></dialog>
 <dialog id="dMove"><div class="dh"><h2 id="mvN"></h2><button data-close>닫기</button></div><div class="db"><div class="row" id="mvB"></div></div></dialog>
 
 <dialog id="dPacks"><div class="dh"><h2>문제 편집 · AI로 만들기</h2><button data-close>닫기</button></div><div class="db">
