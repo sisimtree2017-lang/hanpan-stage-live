@@ -202,6 +202,12 @@ label{display:grid;gap:6px;font-weight:700;font-size:14px}
 @keyframes winGlow{to{transform:translateY(-8px) scale(1.04);box-shadow:0 0 0 3px var(--c),0 24px 60px color-mix(in srgb,var(--c) 45%,transparent)}}
 /* 하늘 박 */
 .bakrow{display:flex;gap:clamp(18px,4vw,70px);justify-content:center;align-items:flex-start;flex-wrap:wrap;width:100%}
+#cf{flex-wrap:wrap}#cf #ct{flex:1 1 100%}#cf .pri{flex:1 1 100%}
+.cteam{display:flex;gap:10px;flex-wrap:wrap;width:100%;text-align:left}.cteam label{flex:1 1 110px;color:#24104f}.cteam label:first-child{flex:2 1 200px}#cf .cteam select,#cf .cteam input{width:100%;min-width:0;min-height:54px;font-size:18px;background:#f2effc;color:#24104f;border:2px solid #ddd6f5}.cteam label[hidden]{display:none}
+.bakrow.many{flex-wrap:nowrap;gap:10px}
+.bakrow.many>*{flex:1;min-width:0}
+.bakrow.many .bk{zoom:.72}
+.bakrow.many .bkcol .hbar{width:100%}
 .bkcol{display:flex;flex-direction:column;align-items:center;gap:10px;min-width:180px}.bkcol h3{color:var(--c);font-size:clamp(24px,2.6vw,38px)}.bkcol small{color:var(--mute);font-size:18px}
 .bakw{display:flex;flex-direction:column;align-items:center;transform-origin:50% 0;height:clamp(180px,26vh,260px)}
 .bakw .rp{width:3px;height:clamp(50px,8vh,80px);background:linear-gradient(#fff8,#fff3)}
@@ -230,7 +236,7 @@ label{display:grid;gap:6px;font-weight:700;font-size:14px}
 .reel::after{content:"";position:absolute;left:12px;right:12px;top:33.3%;height:33.4%;border-radius:14px;border:3px solid var(--sun);pointer-events:none}
 .winner{position:relative;display:grid;place-items:center;padding:30px 70px;border-radius:26px;background:var(--gold-grad);background-size:220% 100%;animation:popin .7s var(--spring),holo 7s linear infinite}
 .winner b{font:900 clamp(60px,10vw,160px) var(--disp);color:#14121c;line-height:1.1}
-.winner .ring{position:absolute;inset:-14px;border-radius:34px;border:3px solid var(--sun);animation:ring 1.6s ease-out infinite}
+.winner .wring{position:absolute;inset:-14px;border-radius:34px;border:3px solid var(--sun);animation:ring 1.6s ease-out infinite}
 @keyframes ring{from{opacity:.9;transform:scale(1)}to{opacity:0;transform:scale(1.12)}}
 /* 성냥개비 */
 .mst{transition:transform .35s var(--spring)}.mst .w0{stroke:#b8823d;stroke-width:10;stroke-linecap:round}.mst .w1{stroke:#f2cf8c;stroke-width:4.5;stroke-linecap:round}.mst ellipse{fill:#d9412e;stroke:#9c2a1d;stroke-width:1.2}
@@ -377,12 +383,16 @@ html.church .qrov{background:radial-gradient(1200px 700px at 50% 40%,#1d3f86,#08
 <div class="toast" id="toast"></div>
 
 <dialog id="dTeams"><div class="dh"><h2>팀 설정</h2><button data-close>닫기</button></div><div class="db">
-  <label style="display:flex;align-items:center;gap:10px;font-size:18px"><input type="checkbox" id="tOn" style="width:24px;height:24px"> 팀전으로 진행 (참가자를 팀에 자동 배정)</label>
+  <label style="display:flex;align-items:center;gap:10px;font-size:18px"><input type="checkbox" id="tOn" style="width:24px;height:24px"> 팀전으로 진행 (아래 항목을 켜지 않으면 자동 배정)</label>
+  <label style="display:flex;align-items:center;gap:10px;font-size:18px"><input type="checkbox" id="tPick" style="width:24px;height:24px"> 참가자가 입장할 때 팀을 직접 고르기 (받은 번호·팀 이름대로, 또는 자유 선택)</label>
   <label>팀 수<select id="tCount"></select></label>
+  <label id="tMaxL" hidden>팀당 인원 (다 차면 그 팀은 못 고름, 비우면 제한 없음)<input type="number" id="tMax" min="1" max="100"></label>
   <div class="grid2" id="tNames"></div>
   <div class="row"><button class="pri" id="tSave">저장하고 팀 다시 섞기</button><button class="ghost" id="tLock">입장 마감</button><button class="ghost" id="tReset">전체 점수 초기화</button></div>
   <p class="note">점수판에서 이름을 누르면 해당 참가자를 내보낼 수 있어요.</p>
 </div></dialog>
+
+<dialog id="dMove"><div class="dh"><h2 id="mvN"></h2><button data-close>닫기</button></div><div class="db"><div class="row" id="mvB"></div></div></dialog>
 
 <dialog id="dPacks"><div class="dh"><h2>문제 편집 · AI로 만들기</h2><button data-close>닫기</button></div><div class="db">
   <div class="grid2">

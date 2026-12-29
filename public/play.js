@@ -18,22 +18,38 @@ let P = null, key = '', joined = false, pAt = 0;
 const sock = io({ transports: ['websocket', 'polling'], reconnectionDelayMax: 3000 });
 let bar = null;
 const connBar = on => { if (on) { bar?.remove(); bar = null; } else if (!bar) { bar = document.createElement('div'); bar.className = 'conn'; bar.textContent = '연결이 끊겼어요. 다시 연결하는 중…'; document.body.append(bar); } };
-sock.on('connect', () => { connBar(true); if (token && pin) doJoin(null); else if (!joined) joinForm(); });
+sock.on('connect', () => { connBar(true); if (token && pin) doJoin(null); else if (!joined) askForm(); });
 sock.on('disconnect', () => connBar(false));
 sock.on('kicked', () => { ls.del('tok_' + pin); token = null; joined = false; P = null; $('#top').hidden = true; app.innerHTML = `<div class="card center"><h1>퇴장되었어요</h1><p class="mute">진행자에게 문의해 주세요.</p></div>`; });
 sock.on('replaced', () => { app.innerHTML = `<div class="card center"><h1>다른 창에서 접속했어요</h1><p class="mute">이 창은 더 이상 쓰이지 않아요.</p></div>`; sock.disconnect(); });
 
+let DEPT = false; // 소속부서도 받는 방인지 (테이블 번호를 고르는 방)
+const askForm = err => sock.timeout(1500).emit('info', { pin, ed: CH.on ? 'church' : '' }, (e, r) => { if (joined) return; if (!e) DEPT = !!r.dept; joinForm(err); });
 function joinForm(err) {
   $('#top').hidden = true; key = '';
-  app.innerHTML = `<div class="card center" style="gap:6px"><div style="font:500 11px 'IBM Plex Sans KR';letter-spacing:.32em;color:var(--sun)">${CH.on ? '✝ WITHARK · CHURCH LIVE' : 'WITHARK · LIVE'}</div><div class="disp" style="font-size:38px">위드아크<br>${CH.on ? '교회 스마트 게임' : '스마트 팀빌딩'}</div><p class="mute" style="margin:0">닉네임을 넣고 입장하세요</p></div>
-  <form class="card" id="jf"><label class="note" for="jn">닉네임</label><input id="jn" maxlength="12" autocomplete="nickname" value="${esc(ls.get('name') || '')}" placeholder="${CH.on ? '예: 청년부 김하늘' : '예: 기획팀 김하늘'}" style="font-size:20px">
-  ${err ? `<p class="no" style="margin:0;font-weight:700">${esc(err)}</p>` : ''}<button class="pri" style="min-height:60px;font-size:22px">입장하기</button></form>`;
-  $('#jf').onsubmit = e => { e.preventDefault(); const n = $('#jn').value.trim(); if (!n) return toast('닉네임을 입력해 주세요'); ls.set('name', n); doJoin(n); };
-  $('#jn').focus();
+  app.innerHTML = `<div class="card center" style="gap:6px"><div style="font:500 11px 'IBM Plex Sans KR';letter-spacing:.32em;color:var(--sun)">${CH.on ? '✝ WITHARK · CHURCH LIVE' : 'WITHARK · LIVE'}</div><div class="disp" style="font-size:38px">위드아크<br>${CH.on ? '교회 스마트 게임' : '스마트 팀빌딩'}</div><p class="mute" style="margin:0">${DEPT ? '소속부서와 이름을 써 주세요' : '닉네임을 넣고 입장하세요'}</p></div>
+  <form class="card" id="jf">${DEPT ? `<label class="note" for="jd">소속부서</label><input id="jd" maxlength="12" autocomplete="off" value="${esc(ls.get('dept') || '')}" placeholder="예: 경영지원팀" style="font-size:20px">` : ''}<label class="note" for="jn">${DEPT ? '이름' : '닉네임'}</label><input id="jn" maxlength="12" autocomplete="nickname" value="${esc(ls.get('name') || '')}" placeholder="${DEPT ? '예: 김하늘' : CH.on ? '예: 청년부 김하늘' : '예: 기획팀 김하늘'}" style="font-size:20px">
+  ${err ? `<p class="no" style="margin:0;font-weight:700">${esc(err)}</p>` : ''}<button class="pri" style="min-height:60px;font-size:22px">${DEPT ? '다음' : '입장하기'}</button></form>`;
+  $('#jf').onsubmit = e => { e.preventDefault(); const n = $('#jn').value.trim(); if (DEPT) { const d = $('#jd').value.trim(); if (!d) return toast('소속부서를 써 주세요'); ls.set('dept', d); } if (!n) return toast(DEPT ? '이름을 써 주세요' : '닉네임을 입력해 주세요'); ls.set('name', n); doJoin(n); };
+  $(DEPT ? '#jd' : '#jn').focus();
 }
-function doJoin(name) {
-  sock.emit('join', { pin, name, token, ed: CH.on ? 'church' : '' }, r => {
-    if (r.err) { if (token) { ls.del('tok_' + pin); token = null; } return joinForm(r.err); }
+function pickForm(name, names, full = [], msg = '') { // 테이블 번호를 직접 고르는 방: 번호를 누르고 확인해야 입장, 입장 뒤에는 진행자만 바꿀 수 있음
+  $('#top').hidden = true; key = '';
+  app.innerHTML = `<div class="card center" style="gap:4px"><div class="mid">우리 팀을 고르세요</div><p class="mute" style="margin:0">${msg ? `<b style="color:var(--sun)">${esc(msg)}</b><br>정해진 팀이 맞다면 진행자에게 말씀해 주세요` : '받은 번호나 팀 이름이 있으면 그것을 누르고,<br>없으면 랜덤으로 뽑아 주세요'}</p></div><div class="tpick">${names.map((n, i) => `<button type="button" data-t="${i}" style="--c:${TC(i)}" ${full[i] ? 'disabled' : ''}>${esc(n)}${full[i] ? '<small>마감</small>' : ''}</button>`).join('')}</div><button class="pri" id="pr" style="min-height:60px;font-size:20px" ${names.every((_, i) => full[i]) ? 'disabled' : ''}>🎲 랜덤으로 뽑기</button><button class="ghost" id="pb" style="min-height:52px">소속부서, 이름 다시 쓰기</button>`;
+  $('#pr').onclick = () => { $('#pr').disabled = true; doJoin(name, 'rand'); };
+  app.querySelectorAll('[data-t]').forEach(b => b.onclick = () => pickSure(name, +b.dataset.t, names[+b.dataset.t]));
+  $('#pb').onclick = () => joinForm();
+}
+function pickSure(name, i, label) {
+  app.innerHTML = `<div class="card center" style="gap:8px"><div class="big" style="color:${TC(i)}">${esc(label)}</div><div class="mid">이 팀으로 입장할까요?</div><p class="mute" style="margin:0">입장하면 바꿀 수 없어요</p></div><button class="pri" id="py" style="min-height:64px">네, 입장할게요</button><button class="ghost" id="pb" style="min-height:52px">다시 고르기</button>`;
+  $('#py').onclick = () => { $('#py').disabled = true; doJoin(name, i); };
+  $('#pb').onclick = () => doJoin(name); // 번호 없이 물어 최신 마감 상태로 다시 표시
+}
+function doJoin(name, team) {
+  sock.emit('join', { pin, name, dept: DEPT ? ls.get('dept') || '' : '', token, team, ed: CH.on ? 'church' : '' }, r => {
+    if (r.pick && !DEPT) { DEPT = true; if (name) return joinForm('소속부서도 써 주세요'); } // 입장 화면을 연 뒤에 설정이 켜진 경우
+    if (r.pick && name) return pickForm(name, r.pick, r.full, r.was != null ? r.err : '');
+    if (r.err) { if (token) { ls.del('tok_' + pin); token = null; } return askForm(r.pick ? '' : r.err); }
     token = r.token; pin = r.pin; joined = true; ls.set('tok_' + pin, token); ls.set('pin', pin);
     if (qs.get('pin')) history.replaceState(null, '', CH.base);
     app.innerHTML = `<div class="card center"><div class="mid">입장 완료!</div><p class="mute">큰 화면을 봐 주세요</p></div>`;
@@ -48,7 +64,7 @@ sock.on('p', s => {
   $('#tdot').style.setProperty('--c', s.team ? TC(s.team.i) : 'var(--sun)'); $('#tdot').hidden = !s.team;
   const g = s.game;
   const my = g ? JSON.stringify([g.my, g.myVote, g.thrown, LIVE_IDS.includes(g.id) ? 0 : g.mine, g.foul, g.won, g.alive, g.place, g.side, g.hand, g.speaker, g.guessed, g.k, g.hint ? 1 : 0, g.wrong?.t, g.ms, g.mem, g.clues?.join('|')]) : '';
-  const k = g ? [g.id, g.phase, g.i, g.round, my].join('|') : 'lobby' + (s.team ? s.team.i : '');
+  const k = g ? [g.id, g.phase, g.i, g.round, my].join('|') : 'lobby' + (s.team ? s.team.i + s.team.n : '');
   if (k !== key) { key = k; render(prev); } else live();
 });
 const left = () => P?.game?.endsAt ? Math.max(0, Math.ceil((P.game.endsAt - (Date.now() + offset)) / 1000)) : 0;
@@ -64,7 +80,7 @@ function render() {
   if (g && (!curG || curG.id !== g.id)) curG = { id: g.id, n: g.name, s0: P.score };
   if (!g && curG) { const d = P.score - curG.s0; lastRes = { n: curG.n, g: d > 0 ? d : 0 }; curG = null; }
   if (!g) {
-    app.innerHTML = `<div class="card hero"><div class="eyebrow">WAITING</div><div class="big holo">${esc(P.name)}</div>${P.team ? `<span class="teamb" style="--c:${TC(P.team.i)}">${esc(P.team.n)} 팀</span>` : ''}<p class="mute" style="margin:6px 0 0">곧 게임이 시작돼요</p></div>
+    app.innerHTML = `<div class="card hero"><div class="eyebrow">WAITING</div>${P.dept ? `<div class="mute" style="font-weight:700;font-size:18px">${esc(P.dept)}</div>` : ''}<div class="big holo">${esc(P.name)}</div>${P.team ? `<span class="teamb" style="--c:${TC(P.team.i)}">${esc(P.team.n)} 팀</span>` : ''}<p class="mute" style="margin:6px 0 0">곧 게임이 시작돼요</p></div>
     <div class="stats"><div class="card"><b id="onc">${P.on}</b><small>명 접속 중</small></div><div class="card"><b>${P.score.toLocaleString()}</b><small>내 점수</small></div></div>
     <div class="card steps"><div class="eyebrow" style="letter-spacing:${lastRes ? '.04em' : ''}">${lastRes ? '방금 끝난 게임' : 'NEXT'}</div>${lastRes ? `<p class="mid" style="margin:10px 0 4px">${esc(lastRes.n)} ${lastRes.g ? '+' + lastRes.g.toLocaleString() + '점' : ''}</p><p class="mute" style="margin:0">${lastRes.g ? '좋아요! 다음 게임도 이 기세로' : '다음 게임에서 역전해요!'}</p>` : `<p class="mid" style="margin:10px 0 4px">곧 첫 게임이 시작돼요</p><p class="mute" style="margin:0">화면을 켜 두면 게임이 시작될 때 이 화면이 컨트롤러로 바뀌어요</p>`}</div>`;
     return;
