@@ -158,7 +158,7 @@ function stepSky(sc, dt, t) {
     const on = d.position.y < 0.5; d.userData.cp.visible = true; d.userData.cp.scale.y = on ? lerp(d.userData.cp.scale.y, 0.15, dt * 3) : 1; d.userData.cp.position.y = on ? 3 : 14; d.userData.cp.position.x = on ? -6 : 0;
     d.rotation.z = on ? 0 : Math.sin(t * 1.8 + i) * 0.12 - (g.vx?.[i] || 0) * 0.15; d.userData.b.userData.legs.forEach((l, k) => { l.rotation.x = on ? 0 : Math.sin(t * 3 + k * Math.PI) * 0.4; });
     const sh = sc.shadows.get(i); sh.position.x = d.position.x; sh.position.z = tz; sh.scale.setScalar(0.6 + (1 - d.position.y / SKY_H) * 0.8);
-    setLabel(d, land ? `${nm} ${land.pts}점` : `${nm} · ${g.reps[i]}`, col); hs += d.position.y; hn++;
+    setLabel(d, land ? `${nm} ${land.pts}점` : g.solo ? nm : `${nm} · ${g.reps[i]}`, col); hs += d.position.y; hn++;
   });
   const w = g.wind ?? g.w0 ?? 0; sc.arms.forEach(a => { a.rotation.y = lerp(a.rotation.y, w < 0 ? Math.PI : 0, dt * 2); a.rotation.z = Math.sin(t * 5) * 0.08 - (1 - Math.min(1, Math.abs(w) / 0.6)) * 0.6; });
   const h = hn ? hs / hn : SKY_H; const want = new T.Vector3(0, 28 + h * 0.45, 80 + h * 0.55); // 내려오는 사람과 과녁이 함께 보이게

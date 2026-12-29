@@ -211,6 +211,9 @@ R.run = g => {
   loops.push(setInterval(() => { if (pend) { sock.emit('step', pend); pend = 0; } }, 120));
 };
 R.tug = g => {
+  if (g.solo) { if (g.phase === 'intro' || g.phase === 'count') return sideIntro(g, '줄다리기', '가장 많이 당긴 사람이 1등!'); if (g.phase === 'rev') return sideResult(g, `<p style="margin:0">당긴 횟수 ${g.taps}번</p>`);
+    let pend = 0; app.innerHTML = `<div class="gbar"><span class="gname">${esc(g.name)}</span><span class="pill">개인전</span>${timerPill()}</div><div class="khud"><div><b id="tgn">${g.taps}</b><small>번 당김</small></div><div><b id="tgp">${g.tpos}</b><small>위</small></div></div><button class="tap holo-bg" id="tap">당겨!<small>연속 탭</small></button>`;
+    $('#tap').addEventListener('pointerdown', e => { e.preventDefault(); pend++; buzz(6); }); loops.push(setInterval(() => { if (pend) { sock.emit('tap', pend); pend = 0; } }, 150)); return; }
   const nm = g.sideNames || ['청팀', '홍팀'], col = g.side ? 'var(--hot)' : 'var(--sky)';
   if (g.phase === 'intro') { app.innerHTML = waitCard('줄다리기', '곧 편이 나뉘어요'); return; }
   if (g.phase === 'count') { app.innerHTML = `<div class="card center" style="flex:1;background:${col}"><div class="note" style="color:#fff">우리 편</div><div class="big">${esc(nm[g.side ?? 0])}</div><div class="mid">준비!</div></div>`; return; }
@@ -221,7 +224,7 @@ R.tug = g => {
   $('#tap').addEventListener('pointerdown', e => { e.preventDefault(); pend++; buzz(6); });
   loops.push(setInterval(() => { if (pend) { sock.emit('tap', pend); pend = 0; } }, 150));
 };
-function tugLive(g) { const k = $('#rk'), t = $('#tst'); if (!k) return; const pos = g.pos || 0; k.style.left = (50 - Math.max(-70, Math.min(70, pos)) / 70 * 50) + '%'; const adv = (g.side ? -pos : pos); t.textContent = Math.abs(pos) < 3 ? '팽팽해요!' : adv > 0 ? '우리 팀이 앞서고 있어요' : '밀리고 있어요, 더 빨리!'; t.className = 'tugst ' + (Math.abs(pos) < 3 ? '' : adv > 0 ? 'ok' : 'no'); }
+function tugLive(g) { if (g.solo) { const a = $('#tgn'), b = $('#tgp'); if (a) a.textContent = g.taps; if (b) b.textContent = g.tpos; return; } const k = $('#rk'), t = $('#tst'); if (!k) return; const pos = g.pos || 0; k.style.left = (50 - Math.max(-70, Math.min(70, pos)) / 70 * 50) + '%'; const adv = (g.side ? -pos : pos); t.textContent = Math.abs(pos) < 3 ? '팽팽해요!' : adv > 0 ? '우리 팀이 앞서고 있어요' : '밀리고 있어요, 더 빨리!'; t.className = 'tugst ' + (Math.abs(pos) < 3 ? '' : adv > 0 ? 'ok' : 'no'); }
 // 손가락을 뗀 직전 0.15초 동안의 속도로 세기 계산 (살짝 튕기면 약하게)
 const swipe = (pts, b) => { const a0 = pts[0], dy = a0.y - b.y, dx = b.x - a0.x; let k = pts.length - 1; while (k > 0 && b.t - pts[k - 1].t < 150) k--; const q = pts[k] || a0, vdy = q.y - b.y, dt = Math.max(60, b.t - q.t);
   return { dx, dy, power: Math.max(0, Math.min(1, vdy / dt / 3.5)) }; };
@@ -254,18 +257,18 @@ R.react = g => {
 /* ---------- 운동회 팀 대항 ---------- */
 const sideCol = g => TC(g.sideC?.[g.side ?? 0]);
 const sideName = g => esc(g.sideNames?.[g.side ?? 0] || '');
-const sideResult = (g, extra = '') => { const won = (g.win || []).includes(g.side); if (g.win) buzzOnce(g.id + 'w', won ? WIN_B : NO_B); app.innerHTML = `<div class="card center" style="flex:1;background:${won ? sideCol(g) : ''};${won ? 'color:#24104f' : ''}"><div class="note" style="${won ? 'color:#24104f' : ''}">${sideName(g)}</div><div class="big">${!g.win?.length ? '무승부' : won ? '승리!' : '패배…'}</div>${won && !g.practice ? '<div class="mid">팀 전원 +300</div>' : ''}${extra}</div>`; };
-const sideIntro = (g, t, sub) => { app.innerHTML = `<div class="card center" style="flex:1;background:${g.side != null ? sideCol(g) : ''};${g.side != null ? 'color:#24104f' : ''}">${g.side != null ? `<div class="note" style="color:#24104f">우리 팀</div><div class="big">${sideName(g)}</div>` : ''}<div class="mid">${g.phase === 'count' ? '준비!' : t}</div><p style="margin:0;opacity:.8">${sub}</p></div>`; };
+const sideResult = (g, extra = '') => { const won = (g.win || []).includes(g.side); if (g.win) buzzOnce(g.id + 'w', won ? WIN_B : NO_B); app.innerHTML = `<div class="card center" style="flex:1;background:${won ? sideCol(g) : ''};${won ? 'color:#24104f' : ''}"><div class="note" style="${won ? 'color:#24104f' : ''}">${sideName(g)}</div><div class="big">${g.solo ? g.tpos + '등' : !g.win?.length ? '무승부' : won ? '승리!' : '패배…'}</div>${won && !g.practice && !g.solo ? '<div class="mid">팀 전원 +300</div>' : ''}${extra}</div>`; };
+const sideIntro = (g, t, sub) => { app.innerHTML = `<div class="card center" style="flex:1;background:${g.side != null ? sideCol(g) : ''};${g.side != null ? 'color:#24104f' : ''}">${g.side != null ? `<div class="note" style="color:#24104f">${g.solo ? '개인전' : '우리 팀'}</div><div class="big">${sideName(g)}</div>` : ''}<div class="mid">${g.phase === 'count' ? '준비!' : t}</div><p style="margin:0;opacity:.8">${sub}</p></div>`; };
 const RH = { R: '✊', S: '✌️', P: '🖐️' }, RN = { R: '바위', S: '가위', P: '보' };
 R.rps = g => {
-  if (g.phase === 'intro') return sideIntro(g, '단체 가위바위보', '팀원이 가장 많이 낸 손이 우리 팀의 손! 3라운드');
+  if (g.phase === 'intro') return sideIntro(g, '단체 가위바위보', g.solo ? '다른 참가자 모두와 동시에 맞대결! 3라운드' : '팀원이 가장 많이 낸 손이 우리 팀의 손! 3라운드');
   if (g.phase === 'go') {
     app.innerHTML = `<div class="gbar"><span class="gname">${esc(g.name)}</span><span class="pill" style="background:${sideCol(g)};color:#111">${sideName(g)}</span>${timerPill()}</div><div class="mid" style="text-align:center;font-size:22px">${g.round} / ${g.rounds} 라운드 · 무엇을 낼까요?</div>
     <div class="rps">${['S', 'R', 'P'].map(h => `<button data-h="${h}" class="${g.hand === h ? 'sel' : ''}"><span>${RH[h]}</span>${RN[h]}</button>`).join('')}</div><p class="note" style="text-align:center">${g.hand ? '마감 전까지 바꿀 수 있어요' : '하나를 골라 주세요'}</p>`;
     app.querySelectorAll('[data-h]').forEach(b => b.onclick = () => { buzz(20); app.querySelectorAll('[data-h]').forEach(x => x.classList.toggle('sel', x === b)); sock.emit('rps', b.dataset.h); });
     return;
   }
-  app.innerHTML = `<div class="card center rpsrev" style="flex:1"><div class="note">${g.round}라운드 · 우리 팀(${sideName(g)})의 손</div><div class="rh" id="rh">✊</div><div class="mid" id="rw" style="visibility:hidden">${g.teamHand ? RN[g.teamHand] : '아무도 안 냄'}</div><div class="mid ${g.beat ? 'ok' : g.lost ? 'no' : ''}" id="rr" style="visibility:hidden;font-size:22px">${g.beat ? `${g.beat}팀을 이겼어요! ${g.hand ? '+' + g.beat * 100 : ''}` : !g.teamHand ? '이번 라운드는 무효예요' : g.lost ? '아쉽게 졌어요' : '비겼어요'}</div><p class="mute" style="margin:0">내 선택 ${g.hand ? RH[g.hand] + ' ' + RN[g.hand] : '없음'} · 누적 ${g.wins || 0}승</p></div>`;
+  app.innerHTML = `<div class="card center rpsrev" style="flex:1"><div class="note">${g.round}라운드 · ${g.solo ? '내가 낸 손' : `우리 팀(${sideName(g)})의 손`}</div><div class="rh" id="rh">✊</div><div class="mid" id="rw" style="visibility:hidden">${g.teamHand ? RN[g.teamHand] : g.solo ? '안 냄' : '아무도 안 냄'}</div><div class="mid ${g.beat ? 'ok' : g.lost ? 'no' : ''}" id="rr" style="visibility:hidden;font-size:22px">${g.beat ? `${g.beat}${g.solo ? '명' : '팀'}을 이겼어요! ${g.hand ? '+' + (g.solo ? g.rpts : g.beat * 100) : ''}` : !g.teamHand ? '이번 라운드는 무효예요' : g.lost ? '아쉽게 졌어요' : '비겼어요'}</div><p class="mute" style="margin:0">내 선택 ${g.hand ? RH[g.hand] + ' ' + RN[g.hand] : '없음'} · 누적 ${g.wins || 0}승</p></div>`;
   const rh = $('#rh'), done = () => { rh.textContent = g.teamHand ? RH[g.teamHand] : '🤷'; $('#rw').style.visibility = ''; $('#rr').style.visibility = ''; if (rh.animate) rh.animate([{ transform: 'scale(.55)' }, { transform: 'scale(1.12)' }, { transform: 'scale(1)' }], { duration: 340, easing: 'cubic-bezier(.2,1.4,.4,1)' }); if (g.beat) app.querySelector('.rpsrev').classList.add('win'); buzzOnce('rps' + g.round, g.beat ? OK_B : NO_B); };
   if (!rh.animate) return done();
   rh.animate([{ transform: 'translateY(0) rotate(0)' }, { transform: 'translateY(-22px) rotate(-14deg)' }, { transform: 'translateY(0) rotate(0)' }], { duration: 240, iterations: 3, easing: 'ease-in-out' }).onfinish = done;
@@ -275,7 +278,7 @@ R.bak = g => {
   if (g.phase === 'intro' || g.phase === 'count') return sideIntro(g, g.name, (CH.on ? '손가락을 대고 위로 끌면 물맷돌이' : '손가락을 대고 위로 끌면 오재미가') + ' 갈 곳에 빨간 점이 떠요. 흔들리는 박이 점에 오는 순간 휙! 너무 살살 던지면 닿지 않아요');
   if (g.phase === 'rev') return sideResult(g, `<p style="margin:0">내 명중 ${g.mine}번</p>`);
   app.innerHTML = `<div class="gbar"><span class="gname">${esc(g.name)}</span><span class="pill" style="background:${sideCol(g)};color:#111">${sideName(g)}</span>${timerPill()}</div>
-  <div class="card" style="padding:12px 14px;gap:6px"><div class="row" style="justify-content:space-between"><span class="note">우리 팀 박 게이지</span><b id="bpt">${g.pct}%</b></div><div class="prog"><i id="bp" style="width:${g.pct}%;background:${sideCol(g)}"></i></div></div>
+  <div class="card" style="padding:12px 14px;gap:6px"><div class="row" style="justify-content:space-between"><span class="note">${g.solo ? '내' : '우리 팀'} 박 게이지</span><b id="bpt">${g.pct}%</b></div><div class="prog"><i id="bp" style="width:${g.pct}%;background:${sideCol(g)}"></i></div></div>
   <div class="bakzone" id="tz"><i class="beam"></i><div class="pend" id="pd"><i class="rope"></i><div class="bakb" id="bk" style="--c:${sideCol(g)};--f:${g.pct}%"></div></div><i class="aim" id="aim"></i><div class="bag" id="sb"></div><p id="bf">위로 끌어 빨간 점을 박에 맞추고 휙! · 내 명중 <b id="bm">${g.mine}</b></p></div>`;
   const z = $('#tz'), sb = $('#sb'), bk = $('#bk'), pd = $('#pd'), aim = $('#aim'); let st = null, pts = [];
   const AMP = 0.36, bx = t => Math.sin(2 * Math.PI * (t - (g.t0 || 0)) / 3400);
@@ -338,10 +341,10 @@ let KS = null; // 이 판의 내 카트 상태(다시 그려도 유지)
 R.kart = g => {
   if (g.phase === 'intro' || g.phase === 'count') return sideIntro(g, '굽이굽이 카트 레이스', '화면 왼쪽·오른쪽을 꾹 눌러 핸들을 돌려요. 잔디는 느려지고 🔶콘에 부딪히면 멈칫, 노란 화살표는 부스터! 우리 팀 평균 거리가 점수예요');
   if (g.phase === 'rev') return sideResult(g, `<p style="margin:0">${g.place ? `완주 ${g.place}등 · ${(g.ms / 1000).toFixed(1)}초` : `내 거리 ${Math.round((KS?.s ?? g.prog) / g.D * 100)}%`}</p>`);
-  if (g.place) { app.innerHTML = result(true, 0, `완주 ${g.place}등!`, '', `${(g.ms / 1000).toFixed(1)}초`, `우리 팀 평균 <b id="ktp">${g.tpct}</b>% · 지금 <b id="ktr">${g.tpos}</b>위 · 팀원을 응원해 주세요`); return; }
+  if (g.place) { app.innerHTML = result(true, 0, `완주 ${g.place}등!`, '', `${(g.ms / 1000).toFixed(1)}초`, g.solo ? '다른 사람이 들어올 때까지 기다려 주세요' : `우리 팀 평균 <b id="ktp">${g.tpct}</b>% · 지금 <b id="ktr">${g.tpos}</b>위 · 팀원을 응원해 주세요`); return; }
   if (!KS || KS.seed !== g.seed) { const co = kartCourse(g.seed, g.D); KS = { seed: g.seed, co, s: g.prog || 0, x: co.c(g.prog || 0), v: 0, spin: 0, boost: 0, sent: 0, fin: false, msg: '', msgT: 0 }; }
   app.innerHTML = `<div class="gbar"><span class="gname">${esc(g.name)}</span><span class="pill" style="background:${sideCol(g)};color:#111">${sideName(g)}</span>${timerPill()}</div>
-  <div class="khud"><div><b id="kpc">0</b><small>% 내 거리</small></div><div><b id="kv">0</b><small>km/h</small></div><div><b id="ktp">${g.tpct}</b><small>% 팀 <span id="ktr">${g.tpos}</span>위</small></div></div>
+  <div class="khud"><div><b id="kpc">0</b><small>% 내 거리</small></div><div><b id="kv">0</b><small>km/h</small></div>${g.solo ? `<div><b id="ktr">${g.tpos}</b><small>위</small></div>` : `<div><b id="ktp">${g.tpct}</b><small>% 팀 <span id="ktr">${g.tpos}</span>위</small></div>`}</div>
   <div class="kzone" id="kz"><canvas id="kc"></canvas><p id="kmsg"></p></div>
   <div class="kbtns"><button id="kL" aria-label="왼쪽">◀<small>왼쪽</small></button><button id="kR" aria-label="오른쪽">▶<small>오른쪽</small></button></div>`;
   const cv = $('#kc'), z = $('#kz'), ctx = cv.getContext('2d'), co = KS.co, D = g.D, V = g.V; let held = { L: 0, R: 0 }, last = performance.now();
@@ -396,10 +399,10 @@ const skyPos = (g, at) => { const x = (g.x ?? 0) + (g.vx ?? 0) * Math.min(0.4, (
 const skyL = x => (Math.max(-1.5, Math.min(1.5, x)) + 1.5) / 3 * 100;
 const windTxt = w => `${w < 0 ? '← 왼쪽으로' : '오른쪽으로 →'} ${Math.abs(w) < 0.3 ? '약함' : Math.abs(w) < 0.55 ? '보통' : '강함'}`;
 R.sky = g => {
-  if (g.phase === 'intro') return sideIntro(g, '낙하산 과녁 착지', '라운드마다 팀 대표 한 명이 내려와요. 대표는 ◀ ▶를 꾹 눌러 바람을 이기고 과녁 한가운데로! 팀원은 큰 소리로 방향을 알려 주세요');
-  if (g.phase === 'count') { app.innerHTML = `<div class="card center" style="flex:1;background:${sideCol(g)};color:#24104f"><div class="note" style="color:#24104f">${g.round}라운드 · ${sideName(g)}</div>${g.isRep ? `<div class="big">내가 대표!</div><p style="margin:0">곧 뛰어내려요. ◀ ▶를 꾹 눌러 바람을 이기고 과녁 가운데로!</p>` : `<div class="mid">우리 팀 대표</div><div class="big">${esc(g.repName || '-')}</div><p style="margin:0">큰 화면을 보며 "왼쪽!", "그대로!" 외쳐 주세요</p>`}</div>`; if (g.isRep) buzzOnce('skyrep' + g.round, [60, 40, 60]); return; }
+  if (g.phase === 'intro') return sideIntro(g, '낙하산 과녁 착지', g.solo ? '모두가 각자 내려와요. ◀ ▶를 꾹 눌러 바람을 이기고 과녁 한가운데로! 3라운드 합계' : '라운드마다 팀 대표 한 명이 내려와요. 대표는 ◀ ▶를 꾹 눌러 바람을 이기고 과녁 한가운데로! 팀원은 큰 소리로 방향을 알려 주세요');
+  if (g.phase === 'count') { app.innerHTML = `<div class="card center" style="flex:1;background:${sideCol(g)};color:#24104f"><div class="note" style="color:#24104f">${g.round}라운드 · ${sideName(g)}</div>${g.isRep ? `<div class="big">${g.solo ? '준비!' : '내가 대표!'}</div><p style="margin:0">곧 뛰어내려요. ◀ ▶를 꾹 눌러 바람을 이기고 과녁 가운데로!</p>` : `<div class="mid">우리 팀 대표</div><div class="big">${esc(g.repName || '-')}</div><p style="margin:0">큰 화면을 보며 "왼쪽!", "그대로!" 외쳐 주세요</p>`}</div>`; if (g.isRep) buzzOnce('skyrep' + g.round, [60, 40, 60]); return; }
   if (g.phase === 'rev') { const l = g.land; if (g.isRep && l) buzzOnce('skyl' + g.round, l.pts >= 70 ? WIN_B : l.pts ? OK_B : NO_B);
-    app.innerHTML = `<div class="res ${l?.pts >= 50 ? 'good' : l?.pts ? 'pick' : 'bad'}" style="--c:${sideCol(g)}"><div class="em">🪂</div><div class="w">${l ? (l.pts ? `${l.pts}점 착지!` : '과녁 밖에 착지…') : '이번 라운드 대표 없음'}</div><div class="ans">${esc(g.repName || '')}${g.isRep && l?.pts ? ` · 내 점수 +${l.pts * 3}` : ''}</div><p>${sideName(g)} 누적 ${g.tot}점 · 지금 ${g.tpos}위${g.last ? ' · 곧 최종 결과' : ''}</p></div>`; return; }
+    app.innerHTML = `<div class="res ${l?.pts >= 50 ? 'good' : l?.pts ? 'pick' : 'bad'}" style="--c:${sideCol(g)}"><div class="em">🪂</div><div class="w">${l ? (l.pts ? `${l.pts}점 착지!` : '과녁 밖에 착지…') : g.solo ? '다음 라운드부터 함께해요' : '이번 라운드 대표 없음'}</div><div class="ans">${esc(g.repName || '')}${g.isRep && l?.pts ? ` · 내 점수 +${l.pts * 3}` : ''}</div><p>${sideName(g)} 누적 ${g.tot}점 · 지금 ${g.tpos}위${g.last ? ' · 곧 최종 결과' : ''}</p></div>`; return; }
   const at = pAt;
   app.innerHTML = `<div class="gbar"><span class="gname">${esc(g.name)}</span><span class="pill">${g.round} / ${g.rounds}</span>${timerPill()}</div>
   <div class="skyw" id="sw">바람 ${windTxt(g.wind)}</div>
@@ -442,7 +445,7 @@ const SP_TXT = {
 function spShell(g, ctl, msg) {
   const touch = useTouch(), can = moLive() || moNeedAsk();
   app.innerHTML = `<div class="gbar"><span class="gname">${esc(g.name)}</span><span class="pill" style="background:${sideCol(g)};color:#111">${sideName(g)}</span>${timerPill()}</div>
-  <div class="khud"><div><b id="spn">${(g.mine || []).length}</b><small>/ ${g.n}번</small></div><div><b id="spt">${spTot(g)}</b><small>${g.u} 내 합계</small></div><div><b id="spa">${g.tavg}</b><small>${g.u} 팀 평균 <span id="spr">${g.tpos}</span>위</small></div></div>
+  <div class="khud"><div><b id="spn">${(g.mine || []).length}</b><small>/ ${g.n}번</small></div><div><b id="spt">${spTot(g)}</b><small>${g.u} 내 합계</small></div>${g.solo ? `<div><b id="spr">${g.tpos}</b><small>위</small></div>` : `<div><b id="spa">${g.tavg}</b><small>${g.u} 팀 평균 <span id="spr">${g.tpos}</span>위</small></div>`}</div>
   <div class="kzone spz" id="kz"><canvas id="kc"></canvas><p id="kmsg"></p><div class="sptip" id="spm">${msg}</div></div>
   <div class="spctl">${ctl}</div>${can ? `<button class="spmode" id="spmode">${moNeedAsk() ? '📳 휴대폰 움직임 켜기' : touch ? '📳 휴대폰 움직임으로 하기' : '👆 화면 터치로 하기'}</button>` : ''}`;
   const mb = $('#spmode'); if (mb) mb.onclick = async () => { if (moNeedAsk()) await moAsk(); else ls.set('sptouch', useTouch() ? '0' : '1'); render(); };
@@ -467,7 +470,7 @@ const spDone = (S, g) => { if (S.left() > 0) return false; S.tip(`다 했어요!
 const ease = t => 1 - (1 - t) ** 3;
 const css = v => getComputedStyle(document.body).getPropertyValue(v).trim();
 const myCol = g => css((sideCol(g).match(/--[\w-]+/) || ['--sun'])[0]) || '#ffd23f';
-const sideRev = g => sideResult(g, `<p style="margin:0">내 합계 ${spTot(g)}${g.u} · 우리 팀 평균 ${g.tavg}${g.u}</p>`);
+const sideRev = g => sideResult(g, `<p style="margin:0">내 합계 ${spTot(g)}${g.u}${g.solo ? '' : ` · 우리 팀 평균 ${g.tavg}${g.u}`}</p>`);
 
 R.curl = g => {
   if (g.phase === 'intro' || g.phase === 'count') return spIntro(g, ...SP_TXT.curl);
@@ -604,11 +607,11 @@ R.bat = g => {
 
 // 방탈출: 내 쪽지 + 자물쇠 입력
 R.escape = g => {
-  if (g.phase === 'intro' || g.phase === 'count') return sideIntro(g, '방탈출 · ' + g.sc, g.phase === 'count' ? '곧 첫 번째 방이 열려요' : '팀원마다 휴대폰에 다른 쪽지가 떠요. 내 쪽지를 소리 내어 알려 주고, 모은 단서로 자물쇠를 여세요!');
+  if (g.phase === 'intro' || g.phase === 'count') return sideIntro(g, '방탈출 · ' + g.sc, g.phase === 'count' ? '곧 첫 번째 방이 열려요' : g.solo ? '쪽지를 모두 읽고 단서를 모아 자물쇠를 여세요!' : '팀원마다 휴대폰에 다른 쪽지가 떠요. 내 쪽지를 소리 내어 알려 주고, 모은 단서로 자물쇠를 여세요!');
   const sec = ms => `${Math.floor(ms / 60000)}분 ${String(Math.round(ms / 1000) % 60).padStart(2, '0')}초`;
   if (g.phase === 'rev') { const won = (g.win || []).includes(g.side); buzzOnce('escw', won ? WIN_B : OK_B);
-    app.innerHTML = `<div class="res ${g.ms != null ? 'good' : 'none'}"><div class="em">${g.ms != null ? (won ? '🏆' : '🚪') : '🔒'}</div><div class="w">${g.ms != null ? `${g.place}등 탈출` : '탈출 실패'}</div><div class="ans">${sideName(g)} · ${g.ms != null ? sec(g.ms) : `자물쇠 ${g.k} / ${g.nl}개`}</div><p>${g.ms != null ? (won ? '가장 먼저 탈출했어요!' : '팀워크로 탈출 성공!') : '다음엔 꼭 탈출해요!'}</p></div>`; return; }
-  if (g.ms != null) { buzzOnce('escf', WIN_B); app.innerHTML = `<div class="res good"><div class="em">🎉</div><div class="w">탈출 성공!</div><div class="ans">${sideName(g)} · ${g.rank}등 · ${sec(g.ms)}${g.pen ? ` (힌트 +${g.pen / 1000}초 포함)` : ''}</div><p>다른 팀을 기다리는 중 · 큰 화면을 봐 주세요</p></div>`; return; }
+    app.innerHTML = `<div class="res ${g.ms != null ? 'good' : 'none'}"><div class="em">${g.ms != null ? (won ? '🏆' : '🚪') : '🔒'}</div><div class="w">${g.ms != null ? `${g.place}등 탈출` : '탈출 실패'}</div><div class="ans">${sideName(g)} · ${g.ms != null ? sec(g.ms) : `자물쇠 ${g.k} / ${g.nl}개`}</div><p>${g.ms != null ? (won ? '가장 먼저 탈출했어요!' : g.solo ? '탈출 성공!' : '팀워크로 탈출 성공!') : '다음엔 꼭 탈출해요!'}</p></div>`; return; }
+  if (g.ms != null) { buzzOnce('escf', WIN_B); app.innerHTML = `<div class="res good"><div class="em">🎉</div><div class="w">탈출 성공!</div><div class="ans">${sideName(g)} · ${g.rank}등 · ${sec(g.ms)}${g.pen ? ` (힌트 +${g.pen / 1000}초 포함)` : ''}</div><p>다른 ${g.solo ? '사람을' : '팀을'} 기다리는 중 · 큰 화면을 봐 주세요</p></div>`; return; }
   const old = $('#ei'), keep = old ? old.value : '', foc = document.activeElement === old;
   const fresh = g.wrong && Date.now() + offset - g.wrong.t < 6000;
   app.innerHTML = `<div class="gbar"><span class="gname">${esc(g.sc)}</span><span class="pill" style="background:${sideCol(g)};color:#111">${sideName(g)} · 🔒 ${g.k + 1}/${g.nl}</span>${timerPill()}</div>
@@ -617,7 +620,7 @@ R.escape = g => {
   <p class="note" style="text-align:center;margin:0">${g.mem > 1 ? `우리 팀 ${g.mem}명이 쪽지를 나눠 가졌어요. 내 쪽지를 소리 내어 알려 주세요!` : '내 휴대폰에 쪽지가 모두 있어요'}</p>
   <form class="card" id="ef"><input id="ei" maxlength="20" autocomplete="off" autocapitalize="off" enterkeyhint="go" ${g.type === 'num' ? 'inputmode="numeric" pattern="[0-9]*"' : ''} placeholder="${g.type === 'num' ? '숫자 입력' : esc(g.fmt || '정답 입력')}" style="font-size:26px;text-align:center;letter-spacing:.12em"><button class="pri" style="min-height:56px;font-size:21px">🔓 자물쇠 열기</button>
   ${fresh ? `<p class="no wob" style="margin:0;text-align:center;font-weight:700">땡! ${esc(g.wrong.n)} 님이 "${esc(g.wrong.v)}" 입력</p>` : ''}</form>
-  ${g.hint ? `<div class="expl">💡 힌트 · ${esc(g.hint)}</div>` : `<button class="ghost" id="eh" style="min-height:48px">💡 힌트 보기 (우리 팀 기록 +30초)</button>`}`;
+  ${g.hint ? `<div class="expl">💡 힌트 · ${esc(g.hint)}</div>` : `<button class="ghost" id="eh" style="min-height:48px">💡 힌트 보기 (${g.solo ? '내' : '우리 팀'} 기록 +30초)</button>`}`;
   const i = $('#ei'); i.value = keep; if (foc) i.focus();
   $('#ef').onsubmit = e => { e.preventDefault(); const v = i.value.trim(); if (!v) return; buzz(15); sock.emit('esc', { k: g.k, v }); i.value = ''; };
   const h = $('#eh'); if (h) h.onclick = () => { if (h.dataset.sure) { sock.emit('esc', { hint: true }); h.disabled = true; } else { h.dataset.sure = 1; h.textContent = '한 번 더 누르면 힌트 공개 (+30초)'; } };

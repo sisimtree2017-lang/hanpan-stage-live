@@ -20,7 +20,7 @@ const JUNK = [null, undefined, {}, [], '', 'x'.repeat(500), -1, 1e309, NaN, 9999
   // 빈 방/적은 인원에서 시작
   for (const id of GAMES) {
     const t0 = Date.now(); let n = 0;
-    const e = await act('start', { game: id, opt: { sec: 5, kind: 'mix' } }); if (e?.err) console.log('  start err', id, e.err);
+    const e = await act('start', { game: id, opt: { sec: 5, kind: 'mix', ...(R() < 0.7 ? { team: R() < 0.3, n: 2 + Math.floor(R() * 7) } : {}) } }); if (e?.err) console.log('  start err', id, e.err);
     if (id === 'liar') await act('liar', { cat: 0 });
     for (let k = 0; k < 40; k++) {
       const x = R();
